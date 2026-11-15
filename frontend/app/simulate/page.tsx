@@ -37,7 +37,7 @@ export default function SimulatePage() {
   const [investmentSim, setInvestmentSim] = useState<any | null>(null);
   const [fragility, setFragility] = useState<FragilityResponse | null>(null);
   const [scenarios, setScenarios] = useState<MultiScenarioResponse | null>(null);
-  const [flood, setFlood] = useState<any | null>(null);
+  const [flood, setFlood] = useState<Awaited<ReturnType<typeof simulateFlood>> | null>(null);
   const [relief, setRelief] = useState<any | null>(null);
   const [waterLevel, setWaterLevel] = useState(880);
   const [elevationBounds, setElevationBounds] = useState({ min: 850, max: 950 });
@@ -94,8 +94,8 @@ export default function SimulatePage() {
     try {
       const ablateRes = await ablateNodes(selectedNodes, topN);
       setAblation(ablateRes);
-      const seeds = selectedNodes.length > 0 ? selectedNodes :
-        (centrality?.gatekeepers.slice(0, autoTopN).map(g => g.node_id) ?? []);
+      setSelectedNodes(ablateRes.ablated_nodes);
+      const seeds = ablateRes.ablated_nodes;
       const cascadeRes = await runCascade(seeds, cascadeDepth, 0.7);
       setCascade(cascadeRes);
     } catch (e: any) {
@@ -250,7 +250,7 @@ export default function SimulatePage() {
   const handleTrafficImpact = async () => {
     setLoading(true); setError(null);
     try {
-      const nodes = ablation?.ablated_nodes ?? (centrality?.gatekeepers.slice(0, 3).map(g => g.node_id) ?? []);
+      const nodes = selectedNodes.length ? selectedNodes : ablation?.ablated_nodes ?? (centrality?.gatekeepers.slice(0, autoTopN).map(g => g.node_id) ?? []);
       const res = await getTrafficImpact(nodes);
       setTrafficImpact(res);
       
@@ -302,21 +302,27 @@ export default function SimulatePage() {
             <h1 className="font-display text-2xl font-bold">Disaster Simulation</h1>
           </div>
           <p className="text-[#6B7280] text-sm">
-            Ablate nodes, propagate cascading failures, and reroute emergency services.
+            Test road closures, see how failures spread, and find routes around disruptions.
           </p>
         </div>
 
+        <div className="mb-6 rounded-xl border border-white/10 bg-[#111827] p-4 text-sm text-gray-300 space-y-2">
+          <p>A <strong>node</strong> is a road junction or endpoint. A road segment joins two nodes. <strong>Ablation</strong> means temporarily closing a junction and every road connected to it in this simulation.</p>
+          <p>1. Start with Road closures and press Simulate closures to close the most important junctions automatically. Or click near a road on the map to select a junction; click again to deselect it.</p>
+          <p>2. Open Emergency routing. Click once for the start and again for the destination, then calculate a route around your closures. A third click starts a new selection.</p>
+          <p>3. Compare connectivity and travel time with the original network. Reset clears your scenario. Flood, equity and traffic tools require additional local datasets; missing data is explained when requested.</p>
+        </div>
         {/* Tabs */}
         <div className="flex gap-1 bg-[#111827] p-1 rounded-xl border border-white/8 mb-6 w-fit">
           {TABS.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id as Tab)}
+            <button key={t.id} onClick={() => { setTab(t.id as Tab); setError(null); setUnavailable(null); }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-all ${
                 tab === t.id ? "bg-[#00E5B4]/10 text-[#00E5B4] font-medium" : "text-[#6B7280] hover:text-white"
               }`}>
               <t.icon className="w-4 h-4" /> {t.label}
             </button>
           ))}
-          <button onClick={reset} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm text-[#6B7280] hover:text-white ml-2">
+          <button onClick={() => { reset(); setUnavailable(null); }} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm text-[#6B7280] hover:text-white ml-2">
             <RotateCcw className="w-4 h-4" /> Reset
           </button>
         </div>
@@ -327,12 +333,12 @@ export default function SimulatePage() {
             {(tab === "ablate" || tab === "traffic") && (
               <div className="bg-[#111827] border border-white/8 rounded-xl p-5">
                 <h2 className="font-display font-semibold mb-4 text-sm uppercase tracking-widest text-[#6B7280]">
-                Node Selection
+                Junctions to close
               </h2>
 
               {/* Auto top-N */}
               <div className="mb-4">
-                <label className="text-xs text-[#6B7280] mb-2 block">Auto-select top-N by centrality</label>
+                <label className="text-xs text-[#6B7280] mb-2 block">Automatically close this many important junctions (when none are selected)</label>
                 <div className="flex items-center gap-3">
                   <input
                     type="range" min={1} max={50} value={autoTopN}
@@ -364,7 +370,7 @@ export default function SimulatePage() {
                 <label className="text-xs text-[#6B7280] mb-2 block">Or enter node IDs manually (comma-separated)</label>
                 <textarea
                   className="w-full bg-[#0B0F1A] border border-white/8 rounded-lg p-3 text-xs font-mono text-white resize-none h-20 focus:outline-none focus:border-[#00E5B4]/40"
-                  placeholder="e.g. 42, 17, 88"
+                  placeholder="Click the map or choose a junction below; IDs appear here"
                   value={selectedNodes.join(", ")}
                   onChange={e => setSelectedNodes(e.target.value.split(",").map(s => s.trim()).filter(Boolean))}
                 />
@@ -397,9 +403,9 @@ export default function SimulatePage() {
                         <div className="absolute opacity-0 group-hover:opacity-100 transition-opacity bg-[#1C2333] border border-white/10 text-xs p-3 rounded shadow-xl left-full ml-2 top-0 pointer-events-none z-50 w-56 text-left">
                           <div className="font-semibold text-white mb-2 pb-1 border-b border-white/10">Gatekeeper #{i + 1} Insights</div>
                           <div className="space-y-1.5 text-[#9CA3AF]">
-                            <div><span className="text-white">Controls:</span> {(g.score * 100).toFixed(1)}% of shortest paths</div>
-                            <div><span className="text-white">Population Dependent:</span> {Math.round(g.score * 182000).toLocaleString()}</div>
-                            <div><span className="text-white">Hospitals Dependent:</span> {Math.max(1, Math.ceil(g.score * 12))}</div>
+                            <div><span className="text-white">Relative importance:</span> {(g.score * 100).toFixed(1)} / 100</div>
+                            <div>This score is normalized to the most important junction; it is not a percentage of residents or routes.</div>
+                            <div>Junction ID: {g.node_id}</div>
                           </div>
                         </div>
                       </div>
@@ -416,12 +422,12 @@ export default function SimulatePage() {
                 <h2 className="font-display font-semibold mb-4 text-sm uppercase tracking-widest text-[#6B7280]">Route Endpoints</h2>
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs text-[#6B7280] mb-1 block">Source Node ID</label>
+                    <label className="text-xs text-[#6B7280] mb-1 block">Start — click the map first, or enter a junction ID</label>
                     <input className="w-full bg-[#0B0F1A] border border-white/8 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-[#00E5B4]/40"
                       placeholder="e.g. 42" value={srcNode} onChange={e => setSrcNode(e.target.value)} />
                   </div>
                   <div>
-                    <label className="text-xs text-[#6B7280] mb-1 block">Target Node ID</label>
+                    <label className="text-xs text-[#6B7280] mb-1 block">Destination — click the map again, or enter a junction ID</label>
                     <input className="w-full bg-[#0B0F1A] border border-white/8 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-[#00E5B4]/40"
                       placeholder="e.g. 99" value={tgtNode} onChange={e => setTgtNode(e.target.value)} />
                   </div>
@@ -656,18 +662,7 @@ function SimulateResults({ tab, result, ablation, cascade, route, centrality, gr
                       ${(flood.impact_metrics.cost_estimate_usd / 1000000).toFixed(1)}M
                     </div>
                   </div>
-                  <div className="bg-[#0B0F1A] border border-white/8 rounded-lg p-4">
-                    <div className="text-[10px] text-[#6B7280] uppercase tracking-widest mb-1 flex items-center gap-1"><AlertTriangle className="w-3 h-3"/> Hospitals at Risk</div>
-                    <div className="font-mono text-2xl font-bold text-white">
-                      {flood.impact_metrics.hospitals_affected.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="bg-[#0B0F1A] border border-white/8 rounded-lg p-4">
-                    <div className="text-[10px] text-[#6B7280] uppercase tracking-widest mb-1 flex items-center gap-1"><ShieldAlert className="w-3 h-3"/> Emergency Stations</div>
-                    <div className="font-mono text-2xl font-bold text-white">
-                      {flood.impact_metrics.emergency_stations_affected.toLocaleString()}
-                    </div>
-                  </div>
+                  <p className="col-span-2 text-xs text-[#9CA3AF]">Hospital and emergency-station impacts are unavailable: this flood model does not calculate facility exposure.</p>
                 </div>
               )}
             </div>
@@ -1963,7 +1958,7 @@ function ScenariosResults({ scenarios }: { scenarios: MultiScenarioResponse }) {
 import { Activity, LayoutGrid } from "lucide-react";
 
 const TABS = [
-  { id: "ablate",  label: "Node Ablation",     icon: Zap },
+  { id: "ablate",  label: "Road closures",     icon: Zap },
   { id: "route",   label: "Emergency Route",   icon: Navigation },
   { id: "flood",   label: "Flood Sim",         icon: Waves },
   { id: "traffic", label: "Traffic Modeler",   icon: Car },
@@ -1971,7 +1966,7 @@ const TABS = [
 ];
 
 const TAB_ACTIONS: Record<Tab, string> = {
-  ablate:  "Run Ablation",
+  ablate:  "Simulate closures",
   route:   "Compute Route",
   scenarios: "Compare Scenarios",
   flood: "Simulate Flood",

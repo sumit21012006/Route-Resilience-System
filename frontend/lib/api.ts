@@ -243,7 +243,7 @@ export class DataUnavailableError extends Error {
   readonly see?: string;
 
   constructor(status: number, detail: any, path: string) {
-    const msg = detail?.message ?? detail?.error ?? `API ${status}`;
+    const msg = typeof detail === "string" ? detail : detail?.message ?? detail?.error ?? `API ${status}`;
     super(msg);
     this.name = "DataUnavailableError";
     this.status = status;
@@ -254,7 +254,18 @@ export class DataUnavailableError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const pendingGets = new Map<string, Promise<unknown>>();
+
+function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (init && init.method && init.method !== "GET") return fetchResponse<T>(path, init);
+  const existing = pendingGets.get(path);
+  if (existing) return existing as Promise<T>;
+  const pending = fetchResponse<T>(path, init).finally(() => pendingGets.delete(path));
+  pendingGets.set(path, pending);
+  return pending;
+}
+
+async function fetchResponse<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { "Content-Type": "application/json" },
     ...init,
@@ -270,7 +281,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       }
       throw new DataUnavailableError(res.status, detail, path);
     }
-    throw new Error(`API ${res.status}: ${raw}`);
+    let message = raw;
+    try {
+      const detail = JSON.parse(raw)?.detail;
+      if (typeof detail === "string") message = detail;
+      else if (Array.isArray(detail)) message = detail.map(d => d.msg).join("; ");
+    } catch { /* Keep the server's text when it is not JSON. */ }
+    throw new Error(`API ${res.status}: ${message}`);
   }
   return res.json() as Promise<T>;
 }
@@ -504,8 +521,6 @@ export async function runScenarios(scenarios: ScenarioDef[]): Promise<MultiScena
 export interface FloodImpactMetrics {
   population_affected: number;
   cost_estimate_usd: number;
-  hospitals_affected: number;
-  emergency_stations_affected: number;
 }
 
 export async function simulateFlood(waterLevel: number): Promise<{ 

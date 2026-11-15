@@ -19,7 +19,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen bg-[#0B0F1A]">
       {/* Sidebar */}
-      <aside className="w-14 flex flex-col items-center py-4 gap-2 border-r border-white/8 bg-[#111827] shrink-0">
+      <aside aria-label="Main navigation" className="w-14 sm:w-36 flex flex-col items-center py-4 gap-2 border-r border-white/8 bg-[#111827] shrink-0">
         <div className="w-8 h-8 rounded-lg bg-[#00E5B4]/10 flex items-center justify-center mb-3">
           <Network className="w-4 h-4 text-[#00E5B4]" />
         </div>
@@ -28,10 +28,13 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
           return (
             <Link key={item.href} href={item.href}
               title={item.label}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+              aria-label={item.label}
+              aria-current={active ? "page" : undefined}
+              className={`w-9 sm:w-32 h-9 gap-2 rounded-lg flex items-center justify-center sm:justify-start sm:px-3 transition-colors ${
                 active ? "bg-[#00E5B4]/15 text-[#00E5B4]" : "text-[#6B7280] hover:text-white hover:bg-white/5"
               }`}>
               <item.icon className="w-4 h-4" />
+              <span className="hidden sm:inline text-xs">{item.label}</span>
             </Link>
           );
         })}

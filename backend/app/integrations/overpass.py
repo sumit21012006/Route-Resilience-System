@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import List, Dict
 
 import httpx
+from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,11 @@ async def fetch_facilities(
             data = response.json()
     except httpx.HTTPError as exc:
         logger.error(f"Overpass API error: {exc}")
-        return _static_fallback_facilities(south, west, north, east)
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "facility_service_unavailable",
+                    "message": "Hospital and emergency-service data could not be downloaded from OpenStreetMap. Try this layer again later; road-network analysis is still available."},
+        ) from exc
 
     hospitals = []
     for element in data.get("elements", []):

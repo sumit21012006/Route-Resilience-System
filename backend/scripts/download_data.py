@@ -40,7 +40,7 @@ async def download_osm_graph():
         return
 
     logger.info(f"Downloading OSM road network for bbox ({south},{west},{north},{east}) …")
-    G_osm = ox.graph_from_bbox(north=north, south=south, east=east, west=west,
+    G_osm = ox.graph_from_bbox(bbox=(north, south, east, west),
                                 network_type="drive", simplify=True)
     G = ox.convert.to_undirected(G_osm)
 

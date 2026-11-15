@@ -341,7 +341,7 @@ async def _load_osm_graph() -> nx.Graph:
 
     logger.info(f"Downloading OSM graph for AOI ({AOI_SOUTH},{AOI_WEST},{AOI_NORTH},{AOI_EAST}) …")
     G_osm = ox.graph_from_bbox(
-        north=AOI_NORTH, south=AOI_SOUTH, east=AOI_EAST, west=AOI_WEST,
+        bbox=(AOI_NORTH, AOI_SOUTH, AOI_EAST, AOI_WEST),
         network_type="drive",
         simplify=True,
     )

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, WMSTileLayer, CircleMarker, Popup, Marker, useMapEvents, GeoJSON } from "react-leaflet";
+import { useEffect, useMemo, useState } from "react";
+import { MapContainer, TileLayer, WMSTileLayer, CircleMarker, Popup, Marker, useMap, useMapEvents, GeoJSON } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { centralityColor, findNearestNodeId } from "@/lib/utils";
@@ -44,6 +44,16 @@ interface RoadMapProps {
 const MAP_CENTER: [number, number] = [12.955, 77.605];
 const MAP_ZOOM = 13;
 
+function FitNetwork({ data }: { data: GeoJSON.FeatureCollection | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!data?.features.length) return;
+    const bounds = L.geoJSON(data).getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 });
+  }, [data, map]);
+  return null;
+}
+
 function MapEvents({ geojson, onMapClick }: { geojson: GeoJSON.FeatureCollection | null, onMapClick?: (id: string) => void }) {
   useMapEvents({
     click(e) {
@@ -77,15 +87,15 @@ export default function RoadMap({
   const [theme, setTheme] = useState<"dark" | "light" | "satellite" | "bhuvan">("dark");
 
   const tileUrls = {
-    dark: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    light: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    dark: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    light: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     satellite: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     bhuvan: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
   };
 
   const attributions = {
-    dark: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
-    light: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    dark: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    light: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     satellite: 'Tiles &copy; Esri &mdash; World Imagery',
     bhuvan: 'Esri World Topo Map | ISRO NNRMS Terrain Analysis &copy; <a href="https://bhuvan.nrsc.gov.in">NRSC/ISRO</a>'
   };
@@ -104,12 +114,12 @@ export default function RoadMap({
     return { color: "#00FF7F", weight: 1, opacity: 0.5 };          // LOCAL – green
   };
 
-  const roadLines = graphGeojson
+  const roadLines = useMemo(() => graphGeojson
     ? {
         type: "FeatureCollection",
         features: graphGeojson.features.filter((f) => f.geometry.type === "LineString")
       }
-    : null;
+    : null, [graphGeojson]);
 
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
@@ -118,8 +128,10 @@ export default function RoadMap({
         zoom={MAP_ZOOM}
         style={{ height: "100%", width: "100%", background: theme === "light" ? "#F3F4F6" : "#0B0F1A" }}
         zoomControl={true}
+        preferCanvas={true}
       >
         <MapEvents geojson={graphGeojson} onMapClick={onMapClick} />
+        <FitNetwork data={graphGeojson} />
         
         <TileLayer
           key={theme}
@@ -133,6 +145,7 @@ export default function RoadMap({
           <GeoJSON
             key={String(roadLines.features.length) + theme + (reliefCatchment ? Object.keys(reliefCatchment).length : 0)}
             data={roadLines as any}
+            interactive={false}
             style={(feature) => {
               if (reliefCatchment && feature?.properties) {
                 // Try to find a catchment assignment for either endpoint of the road segment
@@ -162,6 +175,7 @@ export default function RoadMap({
           <GeoJSON
             key={String(roadLines.features.length) + "bhuvan"}
             data={roadLines as any}
+            interactive={false}
             style={(feature) => getBhuvanRoadStyle(feature)}
           />
         )}
@@ -298,9 +312,9 @@ function CentralityLayer({ centrality }: { centrality: CriticalityResponse }) {
 
   return (
     <>
-      {Object.entries(allScores).map(([nodeId, score]) => {
-        const gk = centrality.gatekeepers.find((g) => g.node_id === nodeId);
-        if (!gk) return null;
+      {centrality.gatekeepers.map(gk => {
+        const nodeId = gk.node_id;
+        const score = allScores[nodeId] ?? gk.score;
         const color = centralityColor(score);
         const radius = 4 + score * 10;
         return (
@@ -317,8 +331,8 @@ function CentralityLayer({ centrality }: { centrality: CriticalityResponse }) {
           >
             <Popup>
               <div className="text-sm">
-                <div className="font-semibold">Node {nodeId}</div>
-                <div>Betweenness: {(score * 100).toFixed(2)}%</div>
+                <div className="font-semibold">Road junction · {nodeId}</div>
+                <div>Relative importance: {(score * 100).toFixed(2)} / 100</div>
                 <div>Closeness: {((centrality.closeness[nodeId] || 0) * 100).toFixed(2)}%</div>
                 <div className="text-gray-400 text-xs">
                   {gk.y.toFixed(5)}, {gk.x.toFixed(5)}
@@ -562,7 +576,7 @@ function NodeMarker({ nodeId, label, color, graphGeojson }: { nodeId: string, la
 import { Polyline } from "react-leaflet";
 
 function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRoute: string }) {
-  let activeGeojson = routeResult.rerouted?.path_geojson;
+  let activeGeojson = routeResult.rerouted?.path_geojson ?? (routeResult.rerouted ? null : routeResult.baseline?.path_geojson);
   const alts = routeResult.rerouted?.alternatives || [];
   
   if (activeRoute === "alt1" && alts.length > 0) {
@@ -577,7 +591,7 @@ function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRout
     <>
       {routeResult.baseline?.path_geojson && (
         <GeoJSON
-          key={`baseline-${routeResult.baseline.distance_m}`}
+            key={`baseline-${JSON.stringify(routeResult.baseline.path_geojson)}`}
           data={routeResult.baseline.path_geojson}
           style={{ color: "#00E5B4", weight: 4, opacity: 0.4 }}
         />
@@ -586,13 +600,13 @@ function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRout
         <>
           {/* Thick black outline for high contrast */}
           <GeoJSON
-            key={`active-route-bg-${activeRoute}`}
+            key={`active-route-bg-${activeRoute}-${JSON.stringify(activeGeojson)}`}
             data={activeGeojson}
             style={{ color: "#000000", weight: 10, opacity: 0.8 }}
           />
           {/* Bright white dashed inner line */}
           <GeoJSON
-            key={`active-route-fg-${activeRoute}`}
+            key={`active-route-fg-${activeRoute}-${JSON.stringify(activeGeojson)}`}
             data={activeGeojson}
             style={{ color: "#FFFFFF", weight: 5, opacity: 1.0, dashArray: "10, 10" }}
           />
@@ -603,8 +617,11 @@ function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRout
 }
 
 function FloodLayer({ floodNodes, graphGeojson }: { floodNodes: string[], graphGeojson: GeoJSON.FeatureCollection }) {
+  const points = useMemo(() => new Map(graphGeojson.features
+    .filter(f => f.geometry.type === "Point")
+    .map(f => [String(f.properties?.id), f])), [graphGeojson]);
   const nodes = floodNodes.map(id => {
-    const f = graphGeojson.features.find(f => f.properties?.id === id);
+    const f = points.get(String(id));
     if (!f || f.geometry.type !== "Point") return null;
     return { id, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
   }).filter(Boolean) as { id: string, lat: number, lon: number }[];

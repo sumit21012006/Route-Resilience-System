@@ -284,7 +284,7 @@ export default function DashboardPage() {
             ))
           ) : error ? (
             <div className="col-span-4 text-[#FF4444] text-sm bg-[#FF4444]/10 rounded-xl p-4">
-              Backend unreachable: {error}. Start the FastAPI server to see live data.
+              Could not load road-network metrics: {error}. Check that the backend has loaded a graph, then refresh.
             </div>
           ) : metrics ? (
             METRIC_CARDS(metrics).map((card, i) => (

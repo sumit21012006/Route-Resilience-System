@@ -15,6 +15,7 @@ from PIL import Image
 
 from app.ml.inference import run_inference, fuse_predictions
 from app.ml.explain import generate_gradcam
+from app.ml.model import ModelUnavailable
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -62,6 +63,8 @@ async def segment_tile(file: UploadFile = File(...)):
 
     try:
         mask, confidence = run_inference(image_np)
+    except ModelUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Inference failed")
         raise HTTPException(status_code=500, detail=f"Inference error: {exc}")
@@ -108,6 +111,8 @@ async def explain_tile(file: UploadFile = File(...), target_class: Optional[int]
 
     try:
         overlay = generate_gradcam(model_image_np, visual_image_np, target_class=target_class)
+    except ModelUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Explainability failed")
         raise HTTPException(status_code=500, detail=f"Explain error: {exc}")

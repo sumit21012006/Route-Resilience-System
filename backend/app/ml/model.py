@@ -16,6 +16,10 @@ logger = logging.getLogger(__name__)
 ModelVariant = Literal["unet", "deeplabv3plus", "segformer"]
 
 
+class ModelUnavailable(RuntimeError):
+    """Inference requires a compatible trained road-segmentation checkpoint."""
+
+
 def build_model(
     variant: ModelVariant = "unet",
     encoder: str = "resnet50",
@@ -100,14 +104,12 @@ class SegFormerWrapper(nn.Module):
 def load_checkpoint(model: nn.Module, checkpoint_path: str, device: str = "cpu") -> nn.Module:
     """Load a saved .pth checkpoint into the model."""
     if not os.path.exists(checkpoint_path):
-        logger.warning(f"Checkpoint not found at {checkpoint_path}. Using randomly initialized weights.")
-        return model
+        raise ModelUnavailable(f"Trained road checkpoint missing: {checkpoint_path}. Train the model or configure MODEL_CHECKPOINT.")
 
     try:
-        state = torch.load(checkpoint_path, map_location=device)
+        state = torch.load(checkpoint_path, map_location=device, weights_only=True)
         model.load_state_dict(state.get("model_state_dict", state))
         logger.info(f"Loaded checkpoint from {checkpoint_path}")
     except Exception as exc:
-        logger.error(f"Failed to load checkpoint from {checkpoint_path}: {exc}. "
-                     f"Using randomly initialized weights instead.")
+        raise ModelUnavailable(f"Cannot load trained checkpoint {checkpoint_path}: {exc}") from exc
     return model

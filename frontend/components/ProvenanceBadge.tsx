@@ -138,8 +138,7 @@ export function DataUnavailablePanel({ error }: { error: DataUnavailableError })
       )}
 
       <p className="text-[10px] text-[#6B7280]">
-        No substitute value is shown. Previously this endpoint returned numbers computed
-        from fixed constants, which was indistinguishable from a real result.
+        Other tools remain available. Retry this feature once its data source is available.
         {error.see && <> See <code>{error.see}</code>.</>}
       </p>
     </div>

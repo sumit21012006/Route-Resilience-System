@@ -11,7 +11,7 @@ from typing import List
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.graph_pipeline.graph_build import GraphStore
 from app.simulation.ablation import ablate_nodes
@@ -41,13 +41,13 @@ router = APIRouter()
 
 class AblateRequest(BaseModel):
     node_ids: List[str]
-    auto_top_n: int = 0   # if > 0, override node_ids with top-N by centrality
+    auto_top_n: int = Field(default=0, ge=0, le=50)
 
 
 class CascadeRequest(BaseModel):
     node_ids: List[str]
-    max_iterations: int = 3
-    threshold: float = 0.7   # fraction of max centrality to flag as near-failure
+    max_iterations: int = Field(default=3, ge=1, le=10)
+    threshold: float = Field(default=0.7, ge=0, le=1)
 
 
 class RouteRequest(BaseModel):
@@ -235,6 +235,10 @@ def ablate(req: AblateRequest):
 
     # Map string IDs back to graph node keys
     node_map = {str(n): n for n in G.nodes()}
+    unknown = [nid for nid in node_ids if nid not in node_map]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown junction IDs: {', '.join(unknown)}")
+    node_ids = list(dict.fromkeys(node_ids))
     target_nodes = [node_map[nid] for nid in node_ids if nid in node_map]
 
     if not target_nodes:
@@ -657,6 +661,10 @@ def route(req: RouteRequest):
 
     if src is None or tgt is None:
         raise HTTPException(status_code=400, detail="Source or target node not found.")
+
+    unknown = [nid for nid in req.ablated_node_ids if nid not in node_map]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown closed junction IDs: {', '.join(unknown)}")
 
     baseline = compute_route(G, src, tgt, weight_type=req.weight_type, num_alternatives=2)
 

@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 import { ShieldAlert, Layers, Hospital, GitBranch, AlertTriangle, Users } from "lucide-react";
 import { getCriticality, getGraphMetrics, getHospitalAccessibility, getEmergencyServices, getEquityAnalysis, getGraphGeoJSON, type CriticalityResponse, type GraphMetrics, type HospitalAccessibility, type EmergencyServicesResponse, type EquityResponse } from "@/lib/api";
 import { centralityColor, resilienceColor } from "@/lib/utils";
+import { DataUnavailableError } from "@/lib/api";
+import { DataUnavailablePanel } from "@/components/ProvenanceBadge";
 
 // Dynamically import the map to avoid SSR issues with Leaflet
 const RoadMap = dynamic(() => import("@/components/RoadMap"), { ssr: false, loading: () => <MapSkeleton /> });
@@ -19,14 +21,15 @@ export default function MapPage() {
   const [graphGeojson, setGraphGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
   const [activeLayer, setActiveLayer] = useState<"centrality" | "hospitals" | "topology" | "equity" | "emergency">("centrality");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    getGraphGeoJSON().then(setGraphGeojson).catch(console.error);
-    getGraphMetrics().then(setMetrics).catch(console.error);
-    getEquityAnalysis().then(setEquity).catch(console.error);
+    getGraphGeoJSON().then(setGraphGeojson).catch(setError);
+    getGraphMetrics().then(setMetrics).catch(setError);
     getCriticality(50)
       .then(setCriticality)
-      .catch(console.error)
+      .catch(setError)
       .finally(() => setLoading(false));
   }, []);
 
@@ -37,7 +40,7 @@ export default function MapPage() {
       const h = await getHospitalAccessibility();
       if (h) setHospitals(h);
     } catch (e) {
-      console.error(e);
+      setError(e as Error);
     } finally {
       setLoading(false);
     }
@@ -50,16 +53,18 @@ export default function MapPage() {
       const e = await getEmergencyServices();
       if (e) setEmergencyServices(e);
     } catch (e) {
-      console.error(e);
+      setError(e as Error);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    setError(null);
     if (activeLayer === "hospitals") loadHospitals();
     if (activeLayer === "emergency") loadEmergencyServices();
-  }, [activeLayer]);
+    if (activeLayer === "equity" && !equity) getEquityAnalysis().then(setEquity).catch(setError);
+  }, [activeLayer, retry]);
 
   return (
     <div className="h-screen flex flex-col bg-[#0B0F1A]">
@@ -95,10 +100,12 @@ export default function MapPage() {
         )}
       </div>
 
+      <p className="px-4 py-2 text-xs text-gray-300">Dots are road junctions or endpoints (nodes); lines are road segments. Brighter dots mark junctions important to many routes. Use Simulate → Road closures to test a disruption.</p>
+      {error && <div role="alert" className="px-4 py-2 text-sm text-red-300">{error instanceof DataUnavailableError ? <DataUnavailablePanel error={error} /> : error.message}<button className="mt-2 underline" onClick={() => setRetry(n => n + 1)}>Retry layer</button></div>}
       {/* Map + Legend row */}
       <div className="flex flex-1 overflow-hidden">
         <div className="flex-1 relative">
-          {loading ? (
+          {loading && !graphGeojson ? (
             <MapSkeleton />
           ) : (
             <RoadMap

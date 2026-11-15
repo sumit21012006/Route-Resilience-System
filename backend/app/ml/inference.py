@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-from app.ml.model import build_model, load_checkpoint
+from app.ml.model import build_model, load_checkpoint, ModelUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,8 @@ STD  = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 @lru_cache(maxsize=1)
 def _get_model():
     """Load and cache the inference model (singleton)."""
+    if not os.path.isfile(CHECKPOINT):
+        raise ModelUnavailable(f"Trained road checkpoint missing: {CHECKPOINT}. Train the model or configure MODEL_CHECKPOINT.")
     model = build_model(
         variant=os.getenv("MODEL_VARIANT", "unet"),
         encoder=os.getenv("MODEL_ENCODER", "resnet50"),

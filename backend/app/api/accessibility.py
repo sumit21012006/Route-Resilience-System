@@ -63,14 +63,19 @@ async def hospital_accessibility(
 
     if ablated_node_ids:
         node_map = {str(n): n for n in G.nodes()}
-        ids = [node_map[nid] for nid in ablated_node_ids.split(",") if nid.strip() in node_map]
+        requested = [nid.strip() for nid in ablated_node_ids.split(",") if nid.strip()]
+        unknown = [nid for nid in requested if nid not in node_map]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Unknown junction IDs: {', '.join(unknown)}")
+        ids = [node_map[nid] for nid in requested]
         perturbed = ablate_nodes(G, ids)
         perturbed_dist = multi_source_shortest_paths(perturbed, hospital_nodes)
 
         # Nodes that lose hospital access entirely
+        reachable = {str(k) for k in perturbed_dist}
         unreachable = [
             str(n) for n in G.nodes()
-            if str(n) in result["baseline"] and str(n) not in {str(k): k for k in perturbed_dist}
+            if str(n) in result["baseline"] and str(n) not in reachable
         ]
 
         result["perturbed"] = {str(k): v for k, v in perturbed_dist.items()}
@@ -107,16 +112,16 @@ async def equity_analysis(
     if G is None:
         raise HTTPException(status_code=404, detail="No graph available.")
         
-    facilities = await fetch_facilities(south=south, west=west, north=north, east=east)
-    if not facilities:
-        raise HTTPException(status_code=404, detail="No facilities found.")
-        
     # vulnerable_clusters comes entirely from worldpop_bengaluru.csv; without it
     # the endpoint returns an equity_score computed from desert count alone while
     # reporting zero vulnerable population, which reads as "no vulnerability".
     prov = measured("worldpop_csv")
     prov.inputs.append(graph_input(G))
     prov.require_available("/accessibility/equity")
+
+    facilities = await fetch_facilities(south=south, west=west, north=north, east=east)
+    if not facilities:
+        raise HTTPException(status_code=404, detail="No facilities found.")
 
     result = generate_equity_analysis(G, facilities)
     prov.assume("healthcare-desert test uses straight-line distance on a 5x5 grid "
