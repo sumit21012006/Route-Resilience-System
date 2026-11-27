@@ -12,13 +12,13 @@ from app.graph_pipeline.graph_build import GraphStore
 from app.reports.generator import generate_pdf_report
 from app.graph_pipeline.metrics import compute_graph_metrics
 from app.graph_pipeline.centrality import compute_betweenness, get_gatekeepers
-from app.simulation.population import estimate_population_impact
+
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 class ReportRequest(BaseModel):
-    city_name: str = "Bengaluru"
+    city_name: str = "Study area"
     sections: List[str]
     timeline_seed_nodes: List[str] = []
 
@@ -41,14 +41,10 @@ def generate_report(req: ReportRequest):
         metrics = compute_graph_metrics(G)
         lcc_fraction = metrics.get("largest_component_fraction", 0.0)
         global_resilience = {
-            "score": (0.7 * lcc_fraction) + (0.3 * 1.0), # Baseline is 100% connected
+            "score": lcc_fraction,
             "metrics": metrics
         }
         
-        if "Population Impact Analysis" in req.sections:
-            # Baseline pop impact is 0
-            pop_impact = estimate_population_impact(G, G)
-            
         if "Disaster Progression Timeline" in req.sections:
             node_map = {str(n): n for n in G.nodes()}
             seeds = []

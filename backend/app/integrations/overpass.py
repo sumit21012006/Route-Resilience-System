@@ -6,6 +6,8 @@ import json
 import logging
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from app.provenance import data_path
 from typing import List, Dict
 
 import httpx
@@ -14,7 +16,7 @@ from fastapi import HTTPException
 logger = logging.getLogger(__name__)
 
 OVERPASS_URL = os.getenv("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
-CACHE_DIR = Path("data/cache")
+CACHE_DIR = Path(data_path("cache"))
 
 
 async def fetch_facilities(
@@ -37,7 +39,10 @@ async def fetch_facilities(
 
     if use_cache and cache_path.exists():
         logger.info(f"Loading hospitals from cache: {cache_path}")
-        return json.loads(cache_path.read_text())
+        try:
+            return json.loads(cache_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            logger.warning("Facility cache unreadable, fetching a fresh copy")
 
     query_nodes = "".join([f'node["amenity"="{am}"]({south},{west},{north},{east});\n      ' for am in amenities])
     query_ways = "".join([f'way["amenity"="{am}"]({south},{west},{north},{east});\n      ' for am in amenities])
@@ -54,7 +59,7 @@ async def fetch_facilities(
     logger.info(f"Fetching {len(amenities)} amenities from Overpass API for bbox ({south},{west},{north},{east})")
 
     headers = {
-        "User-Agent": "RouteResilience/1.0 (hackathon@isro-nnrms)"
+        "User-Agent": "RouteResilience/1.0 (course project)"
     }
 
     try:
@@ -62,7 +67,7 @@ async def fetch_facilities(
             response = await client.post(OVERPASS_URL, data={"data": query}, headers=headers)
             response.raise_for_status()
             data = response.json()
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, ValueError) as exc:
         logger.error(f"Overpass API error: {exc}")
         raise HTTPException(
             status_code=503,
@@ -80,7 +85,7 @@ async def fetch_facilities(
             continue
 
         hospitals.append({
-            "name": element.get("tags", {}).get("name", "Unknown Hospital"),
+            "name": element.get("tags", {}).get("name", "Unnamed facility"),
             "lat": lat,
             "lon": lon,
             "osm_id": str(element.get("id", "")),
@@ -90,26 +95,11 @@ async def fetch_facilities(
     logger.info(f"Found {len(hospitals)} facilities via Overpass")
 
     # Cache the result
-    cache_path.write_text(json.dumps(hospitals, indent=2))
+    with NamedTemporaryFile(mode="w", dir=CACHE_DIR, encoding="utf-8", delete=False) as tmp:
+        json.dump(hospitals, tmp)
+    os.replace(tmp.name, cache_path)
     return hospitals
 
 async def fetch_hospitals(south: float, west: float, north: float, east: float, use_cache: bool = True) -> List[Dict]:
     """Legacy wrapper for backward compatibility."""
     return await fetch_facilities(south, west, north, east, use_cache, ["hospital", "clinic", "health_post"])
-
-
-def _static_fallback_facilities(south, west, north, east) -> List[Dict]:
-    """Static fallback data for Bengaluru demo AOI if Overpass is down."""
-    all_facilities = [
-        {"name": "Manipal Hospital", "lat": 12.9538, "lon": 77.6486, "osm_id": "static_1", "amenity": "hospital"},
-        {"name": "St. John's Medical College", "lat": 12.9328, "lon": 77.6226, "osm_id": "static_2", "amenity": "hospital"},
-        {"name": "Sakra World Hospital", "lat": 12.9390, "lon": 77.6910, "osm_id": "static_3", "amenity": "hospital"},
-        {"name": "Apollo Pharmacy (Indiranagar)", "lat": 12.9782, "lon": 77.6400, "osm_id": "static_4", "amenity": "pharmacy"},
-        {"name": "MedPlus (Koramangala)", "lat": 12.9350, "lon": 77.6240, "osm_id": "static_5", "amenity": "pharmacy"},
-        {"name": "108 Ambulance Station", "lat": 12.9650, "lon": 77.6000, "osm_id": "static_6", "amenity": "ambulance_station"},
-    ]
-    # Filter to bbox
-    return [
-        h for h in all_facilities
-        if south <= h["lat"] <= north and west <= h["lon"] <= east
-    ]

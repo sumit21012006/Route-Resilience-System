@@ -65,6 +65,7 @@ def heal_graph(G: nx.Graph) -> nx.Graph:
         u_data = healed.nodes[u]
         v_data = healed.nodes[v]
         dist = _euclidean(u_data, v_data)
+        dist *= healed.graph.get("length_scale", 1.0)
         healed.add_edge(u, v, length=dist, weight=dist, is_bridge=True)
         bridges_added += 1
 
@@ -86,6 +87,7 @@ def _find_candidates(
     candidates = []
     comp_ids = list(comp_nodes.keys())
 
+    max_gap = 8 if G.graph.get("coordinate_space") == "pixel" else MAX_BRIDGE_DISTANCE
     for comp_i, comp_j in combinations(comp_ids, 2):
         nodes_i = comp_nodes[comp_i]
         nodes_j = comp_nodes[comp_j]
@@ -98,7 +100,7 @@ def _find_candidates(
         for u in sample_i:
             for v in sample_j:
                 dist = _euclidean(G.nodes[u], G.nodes[v])
-                if dist <= MAX_BRIDGE_DISTANCE:
+                if dist <= max_gap:
                     angle_score = _angle_alignment_penalty(G, u, v)
                     score = dist * (1 + ANGLE_PENALTY_WEIGHT * angle_score)
                     pairs.append((u, v, score))

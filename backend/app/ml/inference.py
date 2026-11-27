@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-from app.ml.model import build_model, load_checkpoint, ModelUnavailable
+from app.ml.model import build_model, ModelUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -30,12 +30,18 @@ def _get_model():
     """Load and cache the inference model (singleton)."""
     if not os.path.isfile(CHECKPOINT):
         raise ModelUnavailable(f"Trained road checkpoint missing: {CHECKPOINT}. Train the model or configure MODEL_CHECKPOINT.")
-    model = build_model(
-        variant=os.getenv("MODEL_VARIANT", "unet"),
-        encoder=os.getenv("MODEL_ENCODER", "resnet50"),
-        weights=None,  # will be loaded from checkpoint
-    )
-    model = load_checkpoint(model, CHECKPOINT, device=DEVICE)
+    try:
+        state = torch.load(CHECKPOINT, map_location="cpu", weights_only=True)
+        model = build_model(
+            variant=state.get("variant", os.getenv("MODEL_VARIANT", "unet")),
+            encoder=state.get("encoder", os.getenv("MODEL_ENCODER", "resnet50")),
+            weights=None,
+        )
+        model.load_state_dict(state.get("model_state_dict", state))
+        model.tile_size = state.get("tile_size", TILE_SIZE)
+        model.threshold = state.get("threshold", 0.5)
+    except Exception as exc:
+        raise ModelUnavailable(f"Cannot load trained checkpoint {CHECKPOINT}: {exc}") from exc
     model.to(DEVICE).eval()
     return model
 
@@ -52,7 +58,7 @@ def preprocess(image_np: np.ndarray, tile_size: int = TILE_SIZE) -> torch.Tensor
     return tensor.to(DEVICE)
 
 
-def postprocess(logits: torch.Tensor, original_size: Tuple[int, int]) -> Tuple[np.ndarray, np.ndarray]:
+def postprocess(logits: torch.Tensor, original_size: Tuple[int, int], threshold: float = 0.5) -> Tuple[np.ndarray, np.ndarray]:
     """
     Convert model output logits → binary mask + confidence map at original_size.
 
@@ -68,7 +74,7 @@ def postprocess(logits: torch.Tensor, original_size: Tuple[int, int]) -> Tuple[n
         align_corners=False,
     ).squeeze().cpu().numpy()
 
-    mask = (prob_resized > 0.5).astype(np.uint8)
+    mask = (prob_resized > threshold).astype(np.uint8)
     return mask, prob_resized.astype(np.float32)
 
 
@@ -80,12 +86,13 @@ def run_inference(image_np: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         (binary_mask, confidence_map) as numpy arrays at input resolution.
     """
     h, w = image_np.shape[:2]
-    tensor = preprocess(image_np)
+    model = _get_model()
+    tensor = preprocess(image_np, model.tile_size)
 
     with torch.no_grad():
-        logits = _get_model()(tensor)  # (1, 1, TILE_SIZE, TILE_SIZE)
+        logits = model(tensor)  # (1, 1, TILE_SIZE, TILE_SIZE)
 
-    return postprocess(logits, (h, w))
+    return postprocess(logits, (h, w), model.threshold)
 
 
 def fuse_predictions(probability_maps: List[np.ndarray], weights: Optional[List[float]] = None) -> Tuple[np.ndarray, np.ndarray]:

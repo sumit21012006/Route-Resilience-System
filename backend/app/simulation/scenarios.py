@@ -22,34 +22,13 @@ def run_multi_scenario(G: nx.Graph, scenarios: List[Dict[str, Any]]) -> List[Dic
     node_map = {str(n): n for n in G.nodes()}
     
     for s in scenarios:
-        target_nodes = [node_map[nid] for nid in s["ablated_node_ids"] if nid in node_map]
-        
-        if not target_nodes:
-            # Baseline or invalid scenario
-            metrics = compute_graph_metrics(G)
-            results.append({
-                "name": s["name"],
-                "description": s["description"],
-                "ablated_count": 0,
-                "ri": 1.0,
-                "lcc_fraction": metrics.get("largest_component_fraction", 1.0),
-                "avg_path_length": metrics.get("average_shortest_path_length", 0.0),
-                "efficiency": metrics.get("largest_component_fraction", 1.0) # Proxy
-            })
-            continue
-            
-        perturbed = ablate_nodes(G, target_nodes)
+        target_nodes = {node_map[nid] for nid in s["ablated_node_ids"]}
+        perturbed = ablate_nodes(G, target_nodes) if target_nodes else G
         metrics = compute_graph_metrics(perturbed)
-        ri_data = compute_resilience_index(G, perturbed)
-        
+        ri = compute_resilience_index(G, perturbed)["resilience_index"] if target_nodes else 1.0
         results.append({
-            "name": s["name"],
-            "description": s["description"],
-            "ablated_count": len(target_nodes),
-            "ri": round(ri_data["resilience_index"] or 0, 4),
-            "lcc_fraction": round(metrics.get("largest_component_fraction", 0.0), 4),
-            "avg_path_length": round(metrics.get("average_shortest_path_length", 0.0), 4),
-            "efficiency": round(metrics.get("largest_component_fraction", 0.0), 4) # Proxy
+            "name": s["name"], "description": s["description"], "ablated_count": len(target_nodes),
+            "ri": ri, "lcc_fraction": metrics["largest_component_size"] / max(1, len(G)),
+            "avg_path_length": metrics["avg_shortest_path_length"],
         })
-        
     return results

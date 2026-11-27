@@ -6,6 +6,7 @@ POST /simulate/cascade  → iterative cascading failure
 POST /route             → shortest path, baseline vs. post-ablation
 """
 import logging
+import math
 import networkx as nx
 from typing import List
 
@@ -19,13 +20,12 @@ from app.simulation.resilience import compute_resilience_index
 from app.simulation.cascade import run_cascade
 from app.simulation.routing import compute_route
 from app.simulation.scenarios import run_multi_scenario
-from app.simulation.population import estimate_population_impact
 from app.simulation.recommendations import generate_recommendations
 from app.simulation.fragility import generate_fragility_curve
 from app.graph_pipeline.centrality import compute_betweenness
 from app.graph_pipeline.metrics import compute_graph_metrics
 from app.graph_pipeline.graph_build import graph_to_geojson
-from app.simulation.topography import flood_ablate, get_elevation_bounds, DEMUnavailable
+from app.simulation.topography import initialize_elevations, flood_ablate, get_elevation_bounds, DEMUnavailable
 from app.simulation.routing import compute_relief_camps
 from app.simulation.equity_resilience import compute_equity_metrics
 from app.simulation.traffic_impact import compute_traffic_impact
@@ -70,16 +70,18 @@ class TimelineRequest(BaseModel):
     max_days: int = 10
 
 class FloodRequest(BaseModel):
-    water_level: float
+    water_depth_m: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    # Kept for existing API clients; the UI sends water_depth_m.
+    water_level: float | None = Field(default=None, allow_inf_nan=False)
 
 class ReliefCampRequest(BaseModel):
     ablated_node_ids: List[str] = []
-    num_camps: int = 3
+    num_camps: int = Field(default=3, ge=1, le=20)
 
 @router.post("/flood")
 def simulate_flood(req: FloodRequest):
     """
-    Simulates a flood at the given water level (in meters).
+    Simulates a flood at a depth above the lowest sampled terrain (in metres).
     Returns the ablated nodes and the elevation bounds.
     """
     G = GraphStore.get_healed() or GraphStore.get_osm_fallback()
@@ -95,58 +97,38 @@ def simulate_flood(req: FloodRequest):
 
     try:
         bounds = get_elevation_bounds(G)
-        flooded = flood_ablate(G, req.water_level)
+        level = bounds[0] + req.water_depth_m if req.water_depth_m is not None else (bounds[0] if req.water_level is None else req.water_level)
+        elevations = initialize_elevations(G)
+        flooded = flood_ablate(G, level)
     except DEMUnavailable as exc:
         raise HTTPException(status_code=503, detail={
             "error": "dem_unreadable", "endpoint": "/simulate/flood",
             "message": str(exc), "see": "backend/data/README.md",
         })
 
-    elevation_unknown_count = sum(1 for _, data in G.nodes(data=True) if data.get('elevation_unknown', False))
-    if elevation_unknown_count:
-        prov.note(
-            f"{elevation_unknown_count} of {G.number_of_nodes()} nodes fell outside "
-            f"the DEM or hit nodata and were assigned a fallback elevation."
-        )
-
-    impacted_areas = set()
-    for n in flooded:
-        data = G.nodes[n]
-        lat = data.get('y')
-        lon = data.get('x')
-        if lat and lon:
-            if 12.92 <= lat <= 12.94 and 77.61 <= lon <= 77.63:
-                impacted_areas.add("Koramangala")
-            if 12.91 <= lat <= 12.93 and 77.65 <= lon <= 77.68:
-                impacted_areas.add("Bellandur")
-            if 12.91 <= lat <= 12.92 and 77.63 <= lon <= 77.66:
-                impacted_areas.add("Sarjapur Rd")
-    
-    # hospitals_affected / emergency_stations_affected previously returned
-    # int(n_flooded * 0.005) and int(n_flooded * 0.002). No facility layer is
-    # joined to the graph, so those were node counts wearing a facility label.
-    # They are removed rather than relabelled.
-    prov.assume("population_per_node = 1008 (AOI population / baseline node count), "
-                "distributed uniformly across nodes")
-    prov.assume("cost_estimate_usd = 15000 per flooded node (flat coefficient, unsourced)")
-    impact_metrics = {
-        "population_affected": len(flooded) * 1008,
-        "cost_estimate_usd": len(flooded) * 15000,
-    }
-
+    exposed = set(flooded)
+    affected_edges = sum(u in exposed or v in exposed for u, v in G.edges())
+    prov.assume("Close a junction when sampled terrain is at or below the chosen water surface. "
+                "Unknown elevations remain unclassified. Road decks, drainage and flow are unmodelled.")
     return JSONResponse(with_provenance({
         "ablated_nodes": [str(n) for n in flooded],
         "elevation_bounds": {"min": bounds[0], "max": bounds[1]},
-        "water_level": req.water_level,
-        "elevation_unknown_count": elevation_unknown_count,
-        "impacted_areas": list(impacted_areas),
-        "impact_metrics": impact_metrics,
+        "water_level": level,
+        "water_depth_m": round(level - bounds[0], 2),
+        "relative_depth_bounds": {"min": 0, "max": round(bounds[1] - bounds[0], 2)},
+        "elevation_unknown_count": len(G) - len(elevations),
+        "impact_metrics": {
+            "sampled_junctions": len(elevations),
+            "affected_segments": affected_edges,
+            "max_depth_m": round(max((level - elevations[n] for n in flooded), default=0), 2),
+        },
     }, prov))
+
 
 @router.get("/flood/curve")
 def get_flood_curve():
     """
-    Generates a connectivity curve across different water levels.
+    Generates a connectivity curve across relative water depths.
     """
     G = GraphStore.get_healed() or GraphStore.get_osm_fallback()
     if G is None:
@@ -172,15 +154,18 @@ def get_flood_curve():
     if total_nodes == 0:
         return JSONResponse([])
         
-    for level in range(min_elev, max_elev + 1):
+    prov.assume("Connectivity is the largest surviving weak component as a percentage of all original junctions.")
+    levels = sorted(set(range(math.floor(bounds[0]), max_elev + 1, max(1, math.ceil((max_elev - min_elev) / 60)))) | {math.ceil(bounds[1])})
+    for level in levels:
         flooded_nodes = flood_ablate(G, float(level))
         flooded_set = set(flooded_nodes)
         
         G_subset = G.subgraph([n for n in G.nodes if n not in flooded_set])
-        connectivity = (nx.number_of_nodes(G_subset) / total_nodes) * 100
+        components = nx.weakly_connected_components if G_subset.is_directed() else nx.connected_components
+        connectivity = 100 * max(map(len, components(G_subset)), default=0) / total_nodes
         
         curve.append({
-            "water_level": level,
+            "water_depth_m": round(level - bounds[0], 2),
             "connectivity": round(connectivity, 2)
         })
 
@@ -208,8 +193,7 @@ def simulate_relief_camps(req: ReliefCampRequest):
     prov.inputs.append(graph_input(G))
     prov.assume("camp siting is K-Means on raw lat/lon (Euclidean in degrees), "
                 "NOT network distance")
-    prov.assume("population_estimate = catchment node count x 1008 (uniform "
-                "population per node)")
+
     return JSONResponse(with_provenance({
         "camps": result["camps"],
         "catchment_mapping": result["catchment_mapping"],
@@ -250,14 +234,13 @@ def ablate(req: AblateRequest):
 
     ri = compute_resilience_index(G, perturbed)
     geojson = graph_to_geojson(perturbed)
-    pop_impact = estimate_population_impact(G, perturbed)
+
 
     prov = Provenance(status=MEASURED)
     prov.inputs.append(graph_input(G))
     prov.assume(f"Resilience Index penalty_s={ri.get('penalty_s')}s charged per severed "
                 f"origin-destination pair; RI floor={ri.get('ri_floor')}")
-    prov.assume("population impact distributes a fixed AOI total uniformly across "
-                "baseline largest-component nodes (no census raster join)")
+
     prov.note("RI is not comparable across networks; use unreachable_fraction and "
               "reachable_path_inflation for cross-network statements.")
     return JSONResponse(with_provenance({
@@ -269,7 +252,7 @@ def ablate(req: AblateRequest):
         "baseline_avg_path_length": ri["baseline_avg_path"],
         "perturbed_avg_path_length": ri["perturbed_avg_path"],
         "disconnected": ri["disconnected"],
-        "population_impact": pop_impact,
+        "population_impact": None,
         # penalty-free decomposition (see app/simulation/resilience.py)
         "unreachable_fraction": ri.get("unreachable_fraction"),
         "reachable_path_inflation": ri.get("reachable_path_inflation"),
@@ -746,6 +729,9 @@ def scenarios(req: MultiScenarioRequest):
         
     prov = Provenance(status=MEASURED)
     prov.inputs.append(graph_input(G))
+    available_ids = {str(n) for n in G}
+    if any(n not in available_ids for scenario in req.scenarios for n in scenario.ablated_node_ids):
+        raise HTTPException(status_code=400, detail="Scenario contains junctions outside the loaded graph.")
     results = run_multi_scenario(G, [s.dict() for s in req.scenarios])
     return JSONResponse(with_provenance({"scenarios": results}, prov))
 
@@ -762,15 +748,10 @@ def resilience_score():
         
     metrics = compute_graph_metrics(G)
     lcc_fraction = metrics.get("largest_component_fraction", 0.0)
-    density = metrics.get("density", 0.0)
-    
-    # Simple score based on LCC
-    score = (0.7 * lcc_fraction) + 0.3
-    
+    score = lcc_fraction
     prov = Provenance(status=MEASURED)
     prov.inputs.append(graph_input(G))
-    prov.assume("global_resilience_score = 0.7 x largest_component_fraction + 0.3 "
-                "(weights chosen for display, not calibrated)")
+    prov.note("Score equals the fraction of all mapped junctions in the largest connected group.")
     return JSONResponse(with_provenance({
         "global_resilience_score": round(score, 4),
         "metrics": metrics
@@ -945,9 +926,12 @@ def get_equity_metrics(req: EquityMetricsRequest):
     prov.require_available("/simulate/equity-metrics")
 
     centrality = compute_betweenness(G_perturbed, k=min(200, G_perturbed.number_of_nodes()))
-    result = compute_equity_metrics(G_perturbed, centrality)
+    try:
+        result = compute_equity_metrics(G_perturbed, centrality, len(G))
+    except (ValueError, KeyError, OSError) as exc:
+        raise HTTPException(503, f"Cannot use the vulnerability survey: {exc}") from exc
     prov.assume("crisis_priority = betweenness x zone vulnerability score "
-                "(nearest-zone assignment by great-circle distance)")
+                "(nearest-zone assignment in latitude/longitude). The equity score uses uncalibrated zone penalties.")
     return JSONResponse(with_provenance(result, prov))
 
 
@@ -974,9 +958,13 @@ def get_traffic_impact(req: TrafficImpactRequest):
     prov.require_available("/simulate/traffic-impact")
 
     node_map = {str(n): n for n in G.nodes()}
-    ablated = [node_map[nid] for nid in req.ablated_node_ids if nid in node_map]
-
-    result = compute_traffic_impact(G, ablated)
+    if any(n not in node_map for n in req.ablated_node_ids):
+        raise HTTPException(status_code=400, detail="Unknown closure junction in the selected graph.")
+    ablated = [node_map[nid] for nid in req.ablated_node_ids]
+    try:
+        result = compute_traffic_impact(G, ablated)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=503, detail=f"Cannot use the OD matrix: {exc}") from exc
     for a_ in result.get("model_assumptions", []):
         prov.assume(a_)
     return JSONResponse(with_provenance(result, prov))
@@ -985,8 +973,8 @@ def get_traffic_impact(req: TrafficImpactRequest):
 # ── Temporal Degradation ──────────────────────────────────────────────────────
 
 class DegradationRequest(BaseModel):
-    years: int = 10
-    monte_carlo_runs: int = 50
+    years: int = Field(default=10, ge=1, le=20)
+    monte_carlo_runs: int = Field(default=50, ge=1, le=200)
     budget_scenario: str = "baseline"  # "optimistic", "baseline", or "austerity"
 
 @router.post("/degradation-forecast")
@@ -1009,12 +997,10 @@ def get_degradation_forecast(req: DegradationRequest):
     prov.inputs.append(graph_input(G))
     prov.require_available("/simulate/degradation-forecast")
 
-    result = run_degradation_forecast(
-        G,
-        years=min(req.years, 20),
-        monte_carlo_runs=min(req.monte_carlo_runs, 200),
-        budget_scenario=req.budget_scenario,
-    )
+    try:
+        result = run_degradation_forecast(G, req.years, req.monte_carlo_runs, req.budget_scenario)
+    except (KeyError, ValueError, OSError) as exc:
+        raise HTTPException(503, f"Cannot use the road-condition inventory: {exc}") from exc
     prov.assume("per-segment health decays by its own degradation_rate_per_year "
                 "with a Gaussian shock (sigma=0.015) and log-scaled maintenance offset")
     prov.assume(f"budget multiplier for '{req.budget_scenario}' applied to the "
@@ -1026,41 +1012,33 @@ def get_degradation_forecast(req: DegradationRequest):
 
 class EvacuationRequest(BaseModel):
     ablated_node_ids: List[str] = []
-    time_horizon_hours: int = 6
+    time_horizon_hours: int = Field(default=6, ge=1, le=48)
+    origin_demand: dict[str, int] = Field(default_factory=dict)
+    shelter_capacity: dict[str, int] = Field(default_factory=dict)
 
 
 @router.post("/evacuate")
 def run_evacuation(req: EvacuationRequest):
-    """
-    Plan multi-source evacuation routes from population zones to designated shelters.
-    Implements NDMA/Sendai Framework Priority 4 evacuation protocol.
-
-    Returns optimal zone-to-shelter assignments, ETAs, bottleneck edges,
-    and shelter utilization. Respects ablated nodes (disaster-damaged roads).
-    """
+    """Allocate supplied origin demand to reachable shelter capacity in a planning scenario."""
     from app.simulation.evacuation import plan_evacuation
 
-    G = GraphStore.get_healed() or GraphStore.get_osm_fallback()
-    if G is None:
-        raise HTTPException(status_code=503, detail="Graph not loaded. Run /graph/build first.")
-
-    # Resolve node IDs
-    node_map = {str(n): n for n in G.nodes()}
-    ablated = [node_map[nid] for nid in req.ablated_node_ids if nid in node_map]
-
-    # app/simulation/evacuation.py is a stub returning empty assignments. An
-    # empty plan is indistinguishable from "nobody needs evacuating", so the
-    # endpoint declares itself unimplemented instead of returning it.
-    raise HTTPException(
-        status_code=503,
-        detail={
-            "error": "not_implemented",
-            "endpoint": "/simulate/evacuate",
-            "message": (
-                "Multi-source evacuation planning is not implemented. "
-                "app/simulation/evacuation.py returns a fixed empty result; "
-                "returning it would imply a computed plan."
-            ),
-            "requires": ["shelter capacity layer", "population-to-node assignment"],
-        },
-    )
+    graph = GraphStore.get_healed() or GraphStore.get_osm_fallback()
+    if graph is None:
+        raise HTTPException(503, "Load a road network first.")
+    if not req.origin_demand or not req.shelter_capacity:
+        raise HTTPException(422, "Supply origin_demand and shelter_capacity as junction ID to person-count mappings.")
+    nodes = {str(n): n for n in graph}
+    ids = set(req.origin_demand) | set(req.shelter_capacity) | set(req.ablated_node_ids)
+    if ids - nodes.keys() or any(n < 0 for n in [*req.origin_demand.values(), *req.shelter_capacity.values()]):
+        raise HTTPException(422, "Use mapped junction IDs and non-negative counts.")
+    blocked = {nodes[n] for n in req.ablated_node_ids}
+    scenario = nx.subgraph_view(graph, filter_node=lambda n: n not in blocked)
+    if any("time_s" not in d for _, _, d in scenario.edges(data=True)):
+        raise HTTPException(503, "The road network requires edge travel times.")
+    result = plan_evacuation(scenario, {nodes[n]: v for n, v in req.origin_demand.items()},
+                             {nodes[n]: v for n, v in req.shelter_capacity.items()}, req.time_horizon_hours * 3600)
+    prov = Provenance(status=DERIVED)
+    prov.inputs.append(graph_input(graph))
+    prov.assume("Demand and capacity are caller-supplied scenario inputs. Maximize assigned demand, then minimize "
+                "modeled travel time. The horizon limits each trip. Queueing and vehicle capacity are unmodelled.")
+    return JSONResponse(with_provenance(result, prov))

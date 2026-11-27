@@ -18,11 +18,6 @@ _BBOX = {"lat_min": 12.85, "lat_max": 13.15, "lon_min": 77.50, "lon_max": 77.80}
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 
-# Reference node count for the full city (baseline undamaged graph).
-# This is used to calculate how many nodes were LOST in each zone.
-_BASELINE_NODE_COUNT: int = 13500
-
-
 def _load_vulnerability() -> List[Dict]:
     """Load vulnerability CSV; returns empty list if file not found."""
     path = os.path.join(DATA_DIR, "census", "vulnerability.csv")
@@ -35,6 +30,7 @@ def _load_vulnerability() -> List[Dict]:
 def compute_equity_metrics(
     G: nx.Graph,
     centrality: Dict[str, float],
+    baseline_count: int,
 ) -> Dict[str, Any]:
     """
     Returns an equity-weighted resilience report for the current graph.
@@ -47,6 +43,13 @@ def compute_equity_metrics(
     in vulnerable zones, which is the correct real-world behavior.
     """
     vuln_zones = _load_vulnerability()
+    if not vuln_zones:
+        raise ValueError("Supply at least one vulnerability survey record")
+    for z in vuln_zones:
+        if not (-90 <= float(z["lat"]) <= 90 and -180 <= float(z["lon"]) <= 180
+                and 0 <= float(z["vulnerability_score"]) <= 1 and int(z["population"]) >= 0):
+            raise ValueError("Invalid location, population or vulnerability score")
+
 
     node_positions = {
         n: (data.get("y", 0.0), data.get("x", 0.0))
@@ -57,29 +60,19 @@ def compute_equity_metrics(
     # Estimate fraction of city destroyed
     destroyed_fraction = max(
         0.0,
-        1.0 - total_surviving_nodes / max(_BASELINE_NODE_COUNT, 1)
+        1.0 - total_surviving_nodes / max(baseline_count, 1)
     )
 
     # --- Assign each node its nearest zone's vulnerability score ---------------
     node_vuln: Dict[Any, float] = {}
     for node, (lat, lon) in node_positions.items():
-        best_score = 0.25  # default mid-low
-        best_dist = float("inf")
-        for z in vuln_zones:
-            try:
-                zlat, zlon = float(z["lat"]), float(z["lon"])
-                dist = math.hypot(lat - zlat, lon - zlon)
-                if dist < best_dist:
-                    best_dist = dist
-                    best_score = float(z["vulnerability_score"])
-            except (ValueError, KeyError):
-                pass
-        node_vuln[node] = best_score
+        closest = min(vuln_zones, key=lambda z: math.hypot(lat - float(z["lat"]), lon - float(z["lon"])))
+        node_vuln[node] = float(closest["vulnerability_score"])
 
     # --- Compute crisis priority = betweenness × vulnerability ------------------
     crisis = {}
     for node, btw in centrality.items():
-        v = node_vuln.get(node, 0.25)
+        v = node_vuln[node]
         crisis[node] = round(btw * v, 6)
 
     ranked = sorted(crisis.items(), key=lambda x: x[1], reverse=True)
@@ -148,7 +141,7 @@ def compute_equity_metrics(
             "lat":              round(lat, 5),
             "lon":              round(lon, 5),
             "centrality":       round(centrality.get(node_id, 0), 5),
-            "vulnerability":    round(node_vuln.get(node_id, 0), 3),
+            "vulnerability":    round(node_vuln[node_id], 3),
             "crisis_priority":  score,
         })
 

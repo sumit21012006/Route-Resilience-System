@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.graph_pipeline.graph_build import GraphStore
+from app.graph_pipeline.graph_build import AOI_SOUTH, AOI_WEST, AOI_NORTH, AOI_EAST, GraphStore
 from app.simulation.ablation import ablate_nodes
 from app.integrations.overpass import fetch_facilities
 from app.graph_pipeline.metrics import multi_source_shortest_paths
@@ -27,10 +27,10 @@ class HospitalRequest(BaseModel):
 
 @router.get("/hospitals")
 async def hospital_accessibility(
-    south: float = Query(12.92),
-    west: float = Query(77.57),
-    north: float = Query(12.99),
-    east: float = Query(77.64),
+    south: float = Query(AOI_SOUTH),
+    west: float = Query(AOI_WEST),
+    north: float = Query(AOI_NORTH),
+    east: float = Query(AOI_EAST),
     ablated_node_ids: Optional[str] = Query(None, description="Comma-separated node IDs to ablate"),
 ):
     """
@@ -100,10 +100,10 @@ def _snap_to_graph(G, hospitals: list) -> list:
 
 @router.get("/equity")
 async def equity_analysis(
-    south: float = Query(12.92),
-    west: float = Query(77.57),
-    north: float = Query(12.99),
-    east: float = Query(77.64),
+    south: float = Query(AOI_SOUTH),
+    west: float = Query(AOI_WEST),
+    north: float = Query(AOI_NORTH),
+    east: float = Query(AOI_EAST),
 ):
     """
     Generate equity analysis (healthcare deserts, vulnerable populations).
@@ -132,10 +132,10 @@ async def equity_analysis(
 
 @router.get("/emergency-services")
 async def emergency_services(
-    south: float = Query(12.92),
-    west: float = Query(77.57),
-    north: float = Query(12.99),
-    east: float = Query(77.64),
+    south: float = Query(AOI_SOUTH),
+    west: float = Query(AOI_WEST),
+    north: float = Query(AOI_NORTH),
+    east: float = Query(AOI_EAST),
 ):
     """
     Fetch fire stations and police stations from OSM for the given bounding box.

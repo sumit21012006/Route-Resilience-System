@@ -14,7 +14,6 @@ import networkx as nx
 from app.graph_pipeline.metrics import compute_graph_metrics
 from app.graph_pipeline.centrality import compute_betweenness
 from app.simulation.ablation import ablate_nodes
-from app.simulation.population import estimate_population_impact
 
 logger = logging.getLogger(__name__)
 
@@ -42,34 +41,17 @@ def run_progression_timeline(
     current_G = G_baseline.copy()
     ablated_nodes = set()
     
-    # Pre-compute baseline metrics
-    baseline_metrics = compute_graph_metrics(G_baseline)
-    baseline_lcc_size = baseline_metrics.get("largest_component_size", 1)
-    if baseline_lcc_size == 0: baseline_lcc_size = 1
-    
     def _record_day(day: int, phase: str, ablated_count: int, G_current: nx.Graph, new_nodes: List[Any] = None) -> None:
         metrics = compute_graph_metrics(G_current)
-        pop_impact = estimate_population_impact(G_baseline, G_current)
-        
-        # Calculate Global Resilience Score (GRS)
         lcc_fraction = metrics.get("largest_component_fraction", 0.0)
-        density = metrics.get("density", 0.0)
-        # Scale density so it contributes nicely (density usually very small for road networks, e.g., 0.0001)
-        # Let's normalize against baseline density
-        baseline_density = baseline_metrics.get("density", 1.0)
-        if baseline_density == 0: baseline_density = 1.0
-        density_ratio = min(1.0, density / baseline_density)
-        
-        # Simple heuristic for GRS: weighted combination of connectivity and population isolation
-        isolated_frac = pop_impact["percent_affected"] / 100.0
-        grs = (0.7 * lcc_fraction) + (0.3 * (1.0 - isolated_frac))
-        
+        grs = metrics.get("largest_component_size", 0) / max(1, len(G_baseline))
+
         timeline.append({
             "day": day,
             "phase": phase,
             "active_ablated_count": ablated_count,
             "global_resilience_score": round(grs, 4),
-            "isolated_population": pop_impact["total_affected"],
+            "isolated_population": None,
             "lcc_fraction": round(lcc_fraction, 4),
             "affected_nodes": new_nodes or [],
             "metrics": metrics

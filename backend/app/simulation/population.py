@@ -10,13 +10,10 @@ import networkx as nx
 
 logger = logging.getLogger(__name__)
 
-# Base population of Bengaluru (approx)
-TOTAL_POPULATION = 13_600_000 
-
 def estimate_population_impact(
     baseline_G: nx.Graph,
     perturbed_G: nx.Graph,
-    total_population: int = TOTAL_POPULATION
+    total_population: int
 ) -> Dict[str, Any]:
     """
     Estimates the number of people affected/isolated by a disaster.
@@ -37,6 +34,8 @@ def estimate_population_impact(
         - isolated_count (int): Number of nodes isolated.
         - percent_affected (float): Percentage of total population affected.
     """
+    if total_population <= 0:
+        raise ValueError("Supply a positive population for this explicit uniform-demand scenario")
     if baseline_G.number_of_nodes() == 0:
         return {
             "total_affected": 0,
@@ -59,7 +58,7 @@ def estimate_population_impact(
     pop_per_node = total_population / baseline_lcc_size
 
     # Identify LCC in perturbed graph
-    if nx.is_connected(perturbed_G):
+    if perturbed_G.number_of_nodes() and nx.is_connected(perturbed_G):
         perturbed_lcc_nodes = set(perturbed_G.nodes())
     elif perturbed_G.number_of_nodes() > 0:
         perturbed_lcc_nodes = max(nx.connected_components(perturbed_G), key=len)

@@ -1,3 +1,5 @@
+> Current pilot weights and imagery can be reproduced using the [research handoff](../../RESEARCH.md). The data register below documents the original deployment and optional layers.
+
 # Data artifacts
 
 **No data ships with this repository.** Every file listed here must be obtained

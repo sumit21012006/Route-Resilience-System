@@ -61,9 +61,8 @@ def generate_pdf_report(
         Story.append(Spacer(1, 0.1 * inch))
         
         grs = global_resilience.get("score", 0.0)
-        status = "Healthy" if grs > 0.8 else "Degraded" if grs > 0.5 else "Critical"
         
-        Story.append(Paragraph(f"Overall City Resilience Score: {grs:.2f} ({status})", styles['Highlight']))
+        Story.append(Paragraph(f"Largest connected group: {grs:.1%} of mapped junctions", styles['Highlight']))
         Story.append(Spacer(1, 0.1 * inch))
         
         data = [
@@ -87,24 +86,8 @@ def generate_pdf_report(
         Story.append(Spacer(1, 0.3 * inch))
 
     # ── Population Impact Analysis ───────────────────────────────────────────
-    if "Population Impact Analysis" in sections and pop_impact:
-        Story.append(Paragraph("2. Population Impact Analysis", styles['Heading2']))
-        Story.append(Spacer(1, 0.1 * inch))
-        
-        affected = pop_impact.get("total_affected", 0)
-        percent = pop_impact.get("percent_affected", 0.0)
-        
-        Story.append(Paragraph(
-            f"Estimated Isolated Population: {affected:,} ({percent}%)", 
-            styles['Highlight'] if percent > 5 else styles['Normal']
-        ))
-        Story.append(Spacer(1, 0.1 * inch))
-        Story.append(Paragraph(
-            "This analysis maps the region's population proportionally across the road network's largest connected component. "
-            "Isolated populations are those located on nodes that have been severed from the main city network.",
-            styles['Normal']
-        ))
-        Story.append(Spacer(1, 0.3 * inch))
+    if "Population Impact Analysis" in sections:
+        Story.append(Paragraph("Population exposure requires a population layer linked to the scenario.", styles["Normal"]))
 
     # ── Disaster Progression Timeline ────────────────────────────────────────
     if "Disaster Progression Timeline" in sections and timeline_data:
@@ -114,18 +97,18 @@ def generate_pdf_report(
         # Create chart
         days = [d['day'] for d in timeline_data]
         grs_scores = [d['global_resilience_score'] for d in timeline_data]
-        isolated = [d['isolated_population'] / 1000 for d in timeline_data] # in thousands
+        isolated = [d['active_ablated_count'] for d in timeline_data] # in thousands
         
         fig, ax1 = plt.subplots(figsize=(6, 3))
         
         ax1.set_xlabel('Days')
-        ax1.set_ylabel('Global Resilience Score', color='tab:blue')
+        ax1.set_ylabel('Connected share of original graph', color='tab:blue')
         ax1.plot(days, grs_scores, color='tab:blue', marker='o')
         ax1.tick_params(axis='y', labelcolor='tab:blue')
         ax1.set_ylim(0, 1.1)
         
         ax2 = ax1.twinx()
-        ax2.set_ylabel('Isolated Pop (Thousands)', color='tab:red')
+        ax2.set_ylabel('Closed junctions', color='tab:red')
         ax2.bar(days, isolated, alpha=0.3, color='tab:red')
         ax2.tick_params(axis='y', labelcolor='tab:red')
         
@@ -142,7 +125,7 @@ def generate_pdf_report(
         for d in timeline_data:
             Story.append(Paragraph(
                 f"<b>Day {d['day']} ({d['phase']}):</b> GRS {d['global_resilience_score']:.2f}, "
-                f"Isolated Pop: {d['isolated_population']:,}",
+                f"Closed junctions: {d['active_ablated_count']:,}",
                 styles['Normal']
             ))
             Story.append(Spacer(1, 0.05 * inch))

@@ -46,7 +46,7 @@ export default function AnalyticsPage() {
   const scoreColor = currentScore > 0.8 ? "#22C55E" : currentScore > 0.5 ? "#FFB400" : "#FF4444";
   
   const worstTimelineStep = timeline.length > 0 
-    ? timeline.reduce((prev, current) => (prev.isolated_population > current.isolated_population) ? prev : current)
+    ? timeline.reduce((prev, current) => (prev.active_ablated_count > current.active_ablated_count) ? prev : current)
     : null;
 
   return (
@@ -62,7 +62,7 @@ export default function AnalyticsPage() {
             <h1 className="font-display text-2xl font-bold">Advanced Analytics</h1>
           </div>
           <p className="text-[#6B7280] text-sm">
-            Global network resilience, population impact, and disaster timeline modeling.
+            Inspect network connectivity and compare junction closures over a modeled recovery.
           </p>
         </div>
 
@@ -77,44 +77,44 @@ export default function AnalyticsPage() {
           {/* Global Resilience Score */}
           <div className="bg-[#111827] border border-white/8 rounded-xl p-6 flex flex-col justify-center items-center relative overflow-hidden">
              <div className="absolute top-0 left-0 w-full h-1" style={{ background: scoreColor }} />
-             <h2 className="font-display font-semibold text-sm mb-4 uppercase tracking-widest text-[#6B7280] self-start">Global Resilience Score</h2>
+             <h2 className="font-display font-semibold text-sm mb-4 uppercase tracking-widest text-[#6B7280] self-start">Largest connected group</h2>
              
              {loading ? (
                <div className="h-32 w-32 rounded-full border-4 border-white/10 animate-pulse" />
              ) : (
                <div className="text-center">
                  <div className="text-6xl font-display font-bold mb-2" style={{ color: scoreColor }}>
-                   {(currentScore * 100).toFixed(1)}<span className="text-2xl text-[#6B7280]">%</span>
+                   {resilience ? (currentScore * 100).toFixed(1) : "—"}<span className="text-2xl text-[#6B7280]">%</span>
                  </div>
                  <div className="text-sm text-[#6B7280]">
-                    Based on LCC connectivity and network density.
+                    Share of mapped junctions in the largest connected group.
                  </div>
                </div>
              )}
           </div>
 
-          {/* Population Impact Summary */}
+          {/* Junction closures Summary */}
           <div className="bg-[#111827] border border-white/8 rounded-xl p-6">
              <h2 className="font-display font-semibold text-sm mb-4 uppercase tracking-widest text-[#6B7280] flex items-center gap-2">
-               <Users className="w-4 h-4" /> Population Impact
+               <Users className="w-4 h-4" /> Junction closures
              </h2>
              
              <div className="space-y-4">
                 <div className="p-4 bg-[#0B0F1A] rounded-lg border border-white/5">
-                  <div className="text-xs text-[#6B7280] mb-1">Estimated Base Population</div>
-                  <div className="text-2xl font-mono">13,600,000</div>
+                  <div className="text-xs text-[#6B7280] mb-1">Mapped junctions</div>
+                  <div className="text-2xl font-mono">{resilience?.metrics.num_nodes.toLocaleString() ?? "Unavailable"}</div>
                 </div>
                 
                 <div className="p-4 bg-[#FF4444]/10 border border-[#FF4444]/20 rounded-lg">
                   <div className="text-xs text-[#FF4444] mb-1 font-semibold flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" /> Worst-Case Isolated Population (Timeline)
+                    <AlertTriangle className="w-3 h-3" /> Peak simulated closures
                   </div>
                   <div className="text-3xl font-display font-bold text-[#FF4444]">
-                    {worstTimelineStep ? worstTimelineStep.isolated_population.toLocaleString() : "Run timeline to calculate"}
+                    {worstTimelineStep ? worstTimelineStep.active_ablated_count.toLocaleString() : "Run timeline to calculate"}
                   </div>
                   {worstTimelineStep && (
                     <div className="text-xs text-[#FF4444]/80 mt-1">
-                      Peak isolation hit on Day {worstTimelineStep.day} ({worstTimelineStep.phase})
+                      Peak closures on day {worstTimelineStep.day} ({worstTimelineStep.phase})
                     </div>
                   )}
                 </div>
@@ -162,8 +162,8 @@ export default function AnalyticsPage() {
                       labelStyle={{ color: '#6B7280' }}
                     />
                     <Legend />
-                    <Area yAxisId="left" type="monotone" dataKey="global_resilience_score" name="Resilience Score" stroke="#00E5B4" fillOpacity={1} fill="url(#colorGrs)" />
-                    <Area yAxisId="right" type="step" dataKey="isolated_population" name="Isolated Pop" stroke="#FF4444" fillOpacity={1} fill="url(#colorPop)" />
+                    <Area yAxisId="left" type="monotone" dataKey="global_resilience_score" name="Connected share of original network" stroke="#00E5B4" fillOpacity={1} fill="url(#colorGrs)" />
+                    <Area yAxisId="right" type="step" dataKey="active_ablated_count" name="Closed junctions" stroke="#FF4444" fillOpacity={1} fill="url(#colorPop)" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -175,7 +175,7 @@ export default function AnalyticsPage() {
                     <div className="text-white truncate mb-1" title={step.phase}>{step.phase}</div>
                     <div className="flex justify-between mt-2">
                        <span className="text-[#00E5B4]">{step.global_resilience_score.toFixed(2)}</span>
-                       <span className="text-[#FF4444]">{Math.round(step.isolated_population / 1000)}k</span>
+                       <span className="text-[#FF4444]">{step.active_ablated_count}</span>
                     </div>
                   </div>
                 ))}

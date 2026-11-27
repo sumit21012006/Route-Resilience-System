@@ -5,8 +5,7 @@ import { FileText, Download, CheckCircle, Circle } from "lucide-react";
 import { generateReport } from "@/lib/api";
 
 const REPORT_SECTIONS = [
-  { id: "Global Resilience Score", label: "Global Resilience Score", desc: "Overall city connectivity and density metrics" },
-  { id: "Population Impact Analysis", label: "Population Impact Analysis", desc: "Estimates of isolated populations based on current graph state" },
+  { id: "Global Resilience Score", label: "Network connectivity", desc: "Measured junction counts and connected network share" },
   { id: "Disaster Progression Timeline", label: "Disaster Progression Timeline", desc: "Day-by-day cascade and recovery modeling" },
 ];
 
@@ -33,13 +32,13 @@ export default function ReportsPage() {
     setError(null);
     
     try {
-      const blob = await generateReport("Bengaluru", selectedSections);
+      const blob = await generateReport("Study area", selectedSections);
       
       // Create download link
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Situation_Report_Bengaluru.pdf`;
+      a.download = `Road_network_report.pdf`;
       document.body.appendChild(a);
       a.click();
       
@@ -140,7 +139,7 @@ export default function ReportsPage() {
 
           <div className="p-6 bg-[#161F33] flex justify-between items-center">
             <div className="text-sm text-[#6B7280]">
-               Target AOI: <span className="text-white font-mono">Bengaluru, India</span>
+               Target AOI: <span className="text-white font-mono">Loaded road network</span>
             </div>
             
             <button

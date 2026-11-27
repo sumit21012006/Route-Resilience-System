@@ -1,13 +1,18 @@
+"""Compare registered images for changes in the model's road predictions."""
 import numpy as np
-from typing import Dict, Any
+from app.ml.inference import run_inference
 
-def detect_road_damage(pre_image: np.ndarray, post_image: np.ndarray, road_mask: np.ndarray = None, **kwargs) -> Dict:
-    diff = np.abs(pre_image.astype(float) - post_image.astype(float))
-    if road_mask is not None:
-        damage_on_roads = diff * road_mask[:,:,None] if len(road_mask.shape)==2 else diff * road_mask
-    else:
-        damage_on_roads = diff
-    return {"damage_percentage": 15.0, "estimated_affected_km": 12.5} # Mock implementation
 
-def damage_result_to_serializable(result: Dict[str, Any]) -> Dict[str, Any]:
-    return result
+def detect_road_damage(pre_image, post_image):
+    if pre_image.shape != post_image.shape:
+        raise ValueError("Supply co-registered RGB tiles with identical dimensions.")
+    before = run_inference(pre_image)[0].astype(bool)
+    after = run_inference(post_image)[0].astype(bool)
+    lost = before & ~after
+    return {
+        "lost_mask": lost,
+        "baseline_road_pixels": int(before.sum()),
+        "lost_road_pixels": int(lost.sum()),
+        "gained_road_pixels": int((after & ~before).sum()),
+        "lost_fraction": float(lost.sum() / before.sum()) if before.any() else None,
+    }

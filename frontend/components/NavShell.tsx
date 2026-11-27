@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Network, Map, Zap, Eye, MessageSquare, Home, BarChart, FileText } from "lucide-react";
+import { Network, Map, Zap, Eye, MessageSquare, Home } from "lucide-react";
 
 const NAV = [
   { href: "/",         label: "Overview",  icon: Home },
@@ -10,8 +10,6 @@ const NAV = [
   { href: "/simulate", label: "Simulate",  icon: Zap },
   { href: "/explain",  label: "Explain",   icon: Eye },
   { href: "/copilot",  label: "Copilot",   icon: MessageSquare },
-  { href: "/analytics",label: "Analytics", icon: BarChart },
-  { href: "/reports",  label: "Reports",   icon: FileText },
 ];
 
 export default function NavShell({ children }: { children: React.ReactNode }) {

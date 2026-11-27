@@ -32,12 +32,11 @@ def _load_road_conditions() -> List[Dict]:
 
 def _simulate_segment(row: Dict, years: int, budget_multiplier: float, rng: random.Random) -> List[float]:
     """Simulate health trajectory for a single road segment over `years`."""
-    try:
-        health = float(row["structural_health_index"])
-        degrad = float(row["degradation_rate_per_year"])
-        budget = float(row["annual_maintenance_budget_inr"]) * budget_multiplier
-    except (KeyError, ValueError):
-        return [0.5] * years
+    health = float(row["structural_health_index"])
+    degrad = float(row["degradation_rate_per_year"])
+    budget = float(row["annual_maintenance_budget_inr"]) * budget_multiplier
+    if not (0 <= health <= 1 and math.isfinite(degrad) and degrad >= 0 and math.isfinite(budget) and budget >= 0):
+        raise ValueError("Invalid road health, degradation rate or maintenance budget")
 
     trajectory = []
     for _ in range(years):
@@ -66,109 +65,41 @@ def run_degradation_forecast(
         annual_failure_probability: fraction of segments expected to hit critical threshold
         budget_scenario: which scenario was run
         zone_forecasts: per-zone degradation summary
-        total_reinvestment_needed_inr: estimated budget needed to keep health >0.4
+        total_reinvestment_needed_inr: unavailable without rehabilitation cost evidence
     """
     roads = _load_road_conditions()
     budget_mult = _BUDGET_SCENARIOS.get(budget_scenario, 1.0)
 
     if not roads:
-        # Fallback: synthetic trajectory based on graph metrics
-        base_health = 0.72
-        trajectory_mean = [round(base_health - i * 0.03, 3) for i in range(years)]
-        return {
-            "forecast_years":             list(range(1, years + 1)),
-            "network_health_trajectory":  trajectory_mean,
-            "confidence_band_low":        [max(0, h - 0.08) for h in trajectory_mean],
-            "confidence_band_high":       [min(1, h + 0.08) for h in trajectory_mean],
-            "annual_failure_probability": [round(i * 0.04, 3) for i in range(years)],
-            "budget_scenario":            budget_scenario,
-            "zone_forecasts":             [],
-            "total_reinvestment_needed_inr": 0,
-            "note":                       "Using synthetic trajectory — road_conditions.csv not found.",
-        }
+        raise ValueError("Supply at least one road-condition record")
 
-    # ── Monte Carlo over all road segments ────────────────────────────────────
-    all_runs: List[List[float]] = []  # shape: [mc_runs × years]
+    import numpy as np
+
+    runs = []
+    failures = np.zeros(years)
+    final_health = np.zeros(len(roads))
     for run_idx in range(monte_carlo_runs):
         rng = random.Random(run_idx * 7 + 13)
-        year_means = []
-        for yr in range(years):
-            year_health = []
-            for row in roads:
-                traj = _simulate_segment(row, years, budget_mult, rng)
-                year_health.append(traj[yr])
-            year_means.append(sum(year_health) / len(year_health))
-        all_runs.append(year_means)
-
-    # ── Aggregate statistics ──────────────────────────────────────────────────
-    mean_traj, low_traj, high_traj = [], [], []
-    for yr in range(years):
-        vals = sorted(run[yr] for run in all_runs)
-        mean_traj.append(round(sum(vals) / len(vals), 4))
-        low_traj.append(round(vals[int(len(vals) * 0.1)], 4))
-        high_traj.append(round(vals[int(len(vals) * 0.9)], 4))
-
-    # ── Annual failure probability (fraction of segments health < 0.3) ────────
-    fail_probs = []
-    rng_main = random.Random(42)
-    for yr in range(years):
-        critical = sum(
-            1 for row in roads
-            if _simulate_segment(row, years, budget_mult, rng_main)[yr] < 0.3
-        )
-        fail_probs.append(round(critical / len(roads), 4))
-
-    # ── Per-zone forecast ─────────────────────────────────────────────────────
-    zones_seen: Dict[str, List[float]] = {}
-    for row in roads:
-        zone = row.get("zone", "Unknown")
-        try:
-            health = float(row["structural_health_index"])
-            degrad = float(row["degradation_rate_per_year"])
-        except (KeyError, ValueError):
-            continue
-        if zone not in zones_seen:
-            zones_seen[zone] = []
-        # Project 10-year final health
-        final_health = max(0, health - degrad * years * budget_mult * 0.85)
-        zones_seen[zone].append(final_health)
-
-    zone_forecasts = []
-    for zone_name, healths in zones_seen.items():
-        avg_final = round(sum(healths) / len(healths), 3)
-        zone_forecasts.append({
-            "zone":          zone_name,
-            "avg_health_y0": round(avg_final + years * 0.025, 3),
-            "avg_health_y10": avg_final,
-            "risk_level":    "CRITICAL" if avg_final < 0.35 else "HIGH" if avg_final < 0.5 else "MODERATE" if avg_final < 0.65 else "LOW",
-        })
-    zone_forecasts.sort(key=lambda z: z["avg_health_y10"])
-
-    # ── Reinvestment budget estimate ──────────────────────────────────────────
-    critical_segments = [
-        row for row in roads
-        if _simulate_segment(row, years, budget_mult, random.Random(0))[years - 1] < 0.4
-    ]
-    # Rough rehab cost: ₹8M/km for minor, ₹25M/km for major roads
-    total_reinvest = 0
-    for row in critical_segments:
-        try:
-            length = float(row.get("length_km", 1))
-            rtype = row.get("road_type", "minor_road")
-            cost_per_km = 25_000_000 if "highway" in rtype else 12_000_000 if "major" in rtype else 6_000_000
-            total_reinvest += int(length * cost_per_km)
-        except (ValueError, KeyError):
-            pass
-
+        paths = np.array([_simulate_segment(row, years, budget_mult, rng) for row in roads])
+        runs.append(paths.mean(axis=0))
+        failures += (paths < 0.3).mean(axis=0)
+        final_health += paths[:, -1]
+    final_health /= monte_carlo_runs
+    zones = {}
+    for row, final in zip(roads, final_health):
+        zones.setdefault(row["zone"], []).append((float(row["structural_health_index"]), final))
+    summaries = []
+    for name, values in zones.items():
+        start, end = np.mean(values, axis=0)
+        summaries.append({"zone": name, "avg_health_y0": round(start, 4),
+                          "avg_health_final": round(end, 4), "final_year": years})
     return {
-        "forecast_years":             list(range(1, years + 1)),
-        "network_health_trajectory":  mean_traj,
-        "confidence_band_low":        low_traj,
-        "confidence_band_high":       high_traj,
-        "annual_failure_probability": fail_probs,
-        "budget_scenario":            budget_scenario,
-        "zone_forecasts":             zone_forecasts,
-        "total_reinvestment_needed_inr": total_reinvest,
-        "critical_segments_count":    len(critical_segments),
-        "monte_carlo_runs":           monte_carlo_runs,
+        "forecast_years": list(range(1, years + 1)),
+        "network_health_trajectory": np.mean(runs, axis=0).round(4).tolist(),
+        "confidence_band_low": np.percentile(runs, 10, axis=0).round(4).tolist(),
+        "confidence_band_high": np.percentile(runs, 90, axis=0).round(4).tolist(),
+        "annual_failure_probability": (failures / monte_carlo_runs).round(4).tolist(),
+        "budget_scenario": budget_scenario, "zone_forecasts": summaries,
+        "critical_segments_count": int((final_health < 0.4).sum()),
+        "total_reinvestment_needed_inr": None, "monte_carlo_runs": monte_carlo_runs,
     }

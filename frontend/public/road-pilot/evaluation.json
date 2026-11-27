@@ -1,0 +1,23 @@
+{
+  "example": "AOI_3_Paris_img118_0",
+  "test_chips": 16,
+  "test_tiles": 4,
+  "checkpoint_sha256": "4ebb125bc8c40df608d3a2bb950e83a9d0bbe5d23a098559d17b3b3f8befb416",
+  "true_positive": 945,
+  "false_positive": 5470,
+  "false_negative": 20359,
+  "pixels": 1048576,
+  "iou": 0.03529543587062075,
+  "precision": 0.14731098986749805,
+  "recall": 0.04435786706721742,
+  "all_road_iou": 0.02031707763671875,
+  "source": "https://spacenet.ai/spacenet-roads-dataset/",
+  "license": "CC BY-SA 4.0",
+  "threshold": 0.5,
+  "pair_test": {
+    "eligible_chips": 13,
+    "reference_pairs": 1123,
+    "both_ends_snapped": 21,
+    "connected_in_prediction": 0
+  }
+}

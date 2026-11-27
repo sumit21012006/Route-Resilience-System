@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Upload, Eye, Cpu, Layers, CheckCircle } from "lucide-react";
-import { segmentTile, explainTile, buildGraph, healGraph } from "@/lib/api";
+import { segmentTile, explainTile, buildGraph } from "@/lib/api";
 import { b64ToDataUrl } from "@/lib/utils";
 
 type Stage = "idle" | "segment" | "explain" | "build" | "heal" | "done";
@@ -67,12 +67,11 @@ export default function ExplainPage() {
 
       // Stage 3: Build graph
       setStage("build");
-      await buildGraph(segResult.mask_b64);
+      const graph = await buildGraph(segResult.mask_b64, true);
 
       // Stage 4: Heal
       setStage("heal");
-      const healResult = await healGraph();
-      setResults(r => ({ ...r, connectivityRatio: healResult.connectivity_ratio }));
+      setResults(r => ({ ...r, connectivityRatio: graph.connectivity_ratio ?? undefined }));
 
       setStage("done");
       setActiveView("overlay");
@@ -101,7 +100,7 @@ export default function ExplainPage() {
             <h1 className="font-display text-2xl font-bold">Segmentation & Explainability</h1>
           </div>
           <p className="text-[#6B7280] text-sm">
-            Upload a satellite tile → run road segmentation → inspect Grad-CAM saliency → build routable graph.
+            Inspect the trained model’s road mask, then compare it with the image. Its graph is a pixel-space experiment.
           </p>
         </div>
 
@@ -122,8 +121,16 @@ export default function ExplainPage() {
                 {file ? file.name : "Drop satellite tile here"}
               </p>
               <p className="text-xs text-[#6B7280]">PNG, JPEG, or GeoTIFF · RGB · 256–1024px</p>
+              <p className="mt-2 text-xs text-amber-200/80">Use raw imagery for evaluation. Screenshots with map labels or drawn road overlays leak the answer and cannot measure model accuracy.</p>
             </div>
 
+            <button className="w-full rounded-xl border border-teal-300/40 p-3 text-sm text-teal-200" disabled={stage !== "idle" && stage !== "done"} onClick={async () => {
+              try {
+                const r = await fetch("/road-pilot/tile.png");
+                if (!r.ok) throw new Error("Held-out image unavailable");
+                handleFile(new File([await r.blob()], "Paris-pilot.png", { type: "image/png" }));
+              } catch (e) { setError((e as Error).message); }
+            }}>Use the held-out Paris image</button>
             {/* Pipeline stages */}
             <div className="bg-[#111827] border border-white/8 rounded-xl p-5">
               <h3 className="font-display font-semibold text-sm mb-4">Pipeline Stages</h3>
@@ -263,7 +270,7 @@ export default function ExplainPage() {
 const STAGE_ORDER: Stage[] = ["idle", "segment", "explain", "build", "heal", "done"];
 
 const STAGES = [
-  { id: "segment", label: "Road Segmentation",       desc: "U-Net / Transformer forward pass",    icon: Cpu },
+  { id: "segment", label: "Road Segmentation",       desc: "Trained road model forward pass",    icon: Cpu },
   { id: "explain", label: "Grad-CAM Explainability",  desc: "Saliency overlay generation",         icon: Eye },
   { id: "build",   label: "Graph Construction",       desc: "Skeletonize → NetworkX graph",        icon: Layers },
   { id: "heal",    label: "MST Topological Healing",  desc: "Bridge disconnected components",      icon: CheckCircle },

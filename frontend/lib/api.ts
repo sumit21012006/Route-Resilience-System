@@ -56,7 +56,7 @@ export interface AblationResponse {
   baseline_avg_path_length: number | null;
   perturbed_avg_path_length: number | null;
   disconnected: boolean;
-  population_impact: PopulationImpact;
+  population_impact: PopulationImpact | null;
 }
 
 export interface CascadeStep {
@@ -118,7 +118,7 @@ export interface TimelineStep {
   phase: string;
   active_ablated_count: number;
   global_resilience_score: number;
-  isolated_population: number;
+  isolated_population: number | null;
   lcc_fraction: number;
   affected_nodes: string[];
   metrics: GraphMetrics;
@@ -180,10 +180,9 @@ export interface ScenarioResult {
   name: string;
   description: string;
   ablated_count: number;
-  ri: number;
+  ri: number | null;
   lcc_fraction: number;
-  avg_path_length: number;
-  efficiency: number;
+  avg_path_length: number | null;
 }
 
 export interface MultiScenarioResponse {
@@ -330,15 +329,15 @@ export async function getGraphGeoJSON(): Promise<GeoJSON.FeatureCollection> {
   return request<GeoJSON.FeatureCollection>(`/graph/geojson`);
 }
 
-export async function buildGraph(maskB64: string): Promise<{ graph_geojson: GeoJSON.FeatureCollection; metrics: GraphMetrics }> {
+export async function buildGraph(maskB64: string, heal = false): Promise<{ connectivity_ratio: number | null; graph_geojson: GeoJSON.FeatureCollection | null; metrics: GraphMetrics }> {
   return request(`/graph/build`, {
     method: "POST",
-    body: JSON.stringify({ mask_b64: maskB64 }),
+    body: JSON.stringify({ mask_b64: maskB64, heal }),
   });
 }
 
 export async function healGraph(): Promise<{
-  graph_geojson: GeoJSON.FeatureCollection;
+  graph_geojson: GeoJSON.FeatureCollection | null;
   before: GraphMetrics;
   after: GraphMetrics;
   connectivity_ratio: number;
@@ -352,7 +351,7 @@ export async function segmentTile(file: File): Promise<{ mask_b64: string; confi
   const form = new FormData();
   form.append("file", file);
   const res = await fetch(`${BASE}/segment/`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(`Segment API ${res.status}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `Segmentation unavailable (HTTP ${res.status})`);
   return res.json();
 }
 
@@ -360,7 +359,7 @@ export async function explainTile(file: File): Promise<{ overlay_b64: string; me
   const form = new FormData();
   form.append("file", file);
   const res = await fetch(`${BASE}/segment/explain`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(`Explain API ${res.status}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `Explanation unavailable (HTTP ${res.status})`);
   return res.json();
 }
 
@@ -519,19 +518,23 @@ export async function runScenarios(scenarios: ScenarioDef[]): Promise<MultiScena
 }
 
 export interface FloodImpactMetrics {
-  population_affected: number;
-  cost_estimate_usd: number;
+  sampled_junctions: number;
+  affected_segments: number;
+  max_depth_m: number;
 }
 
-export async function simulateFlood(waterLevel: number): Promise<{ 
+export async function simulateFlood(waterDepth?: number): Promise<{
   ablated_nodes: string[]; 
   elevation_bounds: { min: number; max: number }; 
   water_level: number;
+  water_depth_m: number;
+  relative_depth_bounds: { min: number; max: number };
+  elevation_unknown_count: number;
   impact_metrics: FloodImpactMetrics;
 }> {
   return request(`/simulate/flood`, {
     method: "POST",
-    body: JSON.stringify({ water_level: waterLevel }),
+    body: JSON.stringify({ water_depth_m: waterDepth }),
   });
 }
 
@@ -539,7 +542,7 @@ export async function getReliefCamps(
   ablatedNodeIds: string[] = [],
   numCamps: number = 3
 ): Promise<{
-  camps: Array<{ id: string; lat: number; lng: number; node_count: number; population_estimate: number }>;
+  camps: Array<{ id: string; lat: number; lng: number; node_count: number }>;
   catchment_mapping: Record<string, number>;
 }> {
   return request(`/simulate/relief-camps`, {
@@ -576,28 +579,21 @@ export interface EquityMetricsResponse {
 }
 
 export interface TrafficImpactResponse {
-  ablated_count: number;
+  total_daily_trips: number;
   affected_daily_trips: number;
-  avg_baseline_trip_m: number;
-  avg_perturbed_trip_m: number;
-  avg_detour_km: number;
-  extra_minutes_per_commuter: number;
-  total_commuter_minutes_lost: number;
+  delayed_daily_trips: number;
+  severed_daily_trips: number;
+  outside_daily_trips: number;
+  baseline_unreachable_daily_trips: number;
   total_commuter_hours_lost: number;
-  person_days_lost: number;
-  unreachable_trip_pairs_pct: number;
-  wage_loss_inr: number;
-  fuel_loss_inr: number;
-  logistics_loss_inr: number;
-  total_economic_loss_inr: number;
-  annual_loss_projection_inr: number;
+  data_provenance?: DataProvenance;
 }
 
 export interface ZoneForecast {
   zone: string;
   avg_health_y0: number;
-  avg_health_y10: number;
-  risk_level: "CRITICAL" | "HIGH" | "MODERATE" | "LOW";
+  avg_health_final: number;
+  final_year: number;
 }
 
 export interface DegradationForecastResponse {
@@ -608,7 +604,7 @@ export interface DegradationForecastResponse {
   annual_failure_probability: number[];
   budget_scenario: string;
   zone_forecasts: ZoneForecast[];
-  total_reinvestment_needed_inr: number;
+  total_reinvestment_needed_inr: number | null;
   critical_segments_count: number;
   monte_carlo_runs: number;
 }
@@ -641,14 +637,22 @@ export async function getDegradationForecast(
 
 // ── Accessibility API ──────────────────────────────────────────────────────
 
+function areaParams(south?: number, west?: number, north?: number, east?: number) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({ south, west, north, east })) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  return params;
+}
+
 export async function getHospitalAccessibility(
-  south = 12.92,
-  west = 77.57,
-  north = 12.99,
-  east = 77.64,
+  south?: number,
+  west?: number,
+  north?: number,
+  east?: number,
   ablatedNodeIds?: string[]
 ): Promise<HospitalAccessibility> {
-  const url = `/accessibility/hospitals?south=${south}&west=${west}&north=${north}&east=${east}`;
+  const url = `/accessibility/hospitals?${areaParams(south, west, north, east)}`;
   const finalUrl = ablatedNodeIds && ablatedNodeIds.length > 0
     ? `${url}&ablated_node_ids=${ablatedNodeIds.join(",")}`
     : url;
@@ -656,12 +660,12 @@ export async function getHospitalAccessibility(
 }
 
 export async function getEquityAnalysis(
-  south = 12.92,
-  west = 77.57,
-  north = 12.99,
-  east = 77.64
+  south?: number,
+  west?: number,
+  north?: number,
+  east?: number
 ): Promise<EquityResponse> {
-  const url = `/accessibility/equity?south=${south}&west=${west}&north=${north}&east=${east}`;
+  const url = `/accessibility/equity?${areaParams(south, west, north, east)}`;
   return request<EquityResponse>(url);
 }
 

@@ -1,91 +1,58 @@
-"""
-DEM-based flood ablation.
+"""Screen road junctions against a constant water-surface elevation."""
+from functools import lru_cache
+from math import isfinite
+from pathlib import Path
 
-rasterio is imported lazily: it is needed only when a DEM is actually sampled,
-and a hard top-level import made the ENTIRE simulation router unimportable
-without the raster stack installed.
-"""
-import logging
-import os
-from typing import List, Tuple
-
-import networkx as nx
-
-logger = logging.getLogger(__name__)
+from app.provenance import data_path
 
 
 class DEMUnavailable(RuntimeError):
-    """Raised when elevations are requested but no DEM can be read."""
+    pass
 
 
-# Relative to where the backend server runs
-DEM_PATH = "data/rasters/dem.tif"
+DEM_PATH = data_path("rasters", "dem.tif")
 
-def initialize_elevations(G: nx.MultiDiGraph):
-    """Lazily load elevations into the graph nodes if they don't exist."""
-    first_node = next(iter(G.nodes()), None)
-    if first_node is not None and 'elevation' in G.nodes[first_node]:
-        return
 
-    if not os.path.exists(DEM_PATH):
-        # Previously every node was assigned a constant 900.0 m, which turned the
-        # flood model into a global on/off switch at that constant while still
-        # emitting impact numbers. Callers must handle absence explicitly.
-        raise DEMUnavailable(
-            f"No DEM at {DEM_PATH}. Elevation-dependent results are unavailable; "
-            f"see backend/data/README.md."
-        )
+@lru_cache(maxsize=2)
+def _sample(graph, path, modified_ns, size):
+    import numpy as np
+    import rasterio
+    from rasterio.warp import transform
 
-    try:
-        import rasterio
-    except ImportError as exc:
-        raise DEMUnavailable(
-            f"rasterio is not installed, so the DEM at {DEM_PATH} cannot be read. "
-            f"Install requirements-raster.txt."
-        ) from exc
-
-    try:
-        logger.info("Loading elevations from %s", DEM_PATH)
-        with rasterio.open(DEM_PATH) as src:
-            for node, data in G.nodes(data=True):
-                lat = data.get('y')
-                lon = data.get('x')
-                if lat and lon:
-                    try:
-                        found_val = False
-                        for val in src.sample([(lon, lat)]):
-                            v = float(val[0])
-                            if v < 0: # nodata value like -32768
-                                G.nodes[node]['elevation'] = 900.0
-                                G.nodes[node]['elevation_unknown'] = True
-                            else:
-                                G.nodes[node]['elevation'] = v
-                                G.nodes[node]['elevation_unknown'] = False
-                            found_val = True
-                            break
-                        if not found_val:
-                            G.nodes[node]['elevation'] = 900.0
-                            G.nodes[node]['elevation_unknown'] = True
-                    except Exception:
-                        G.nodes[node]['elevation'] = 900.0
-                        G.nodes[node]['elevation_unknown'] = True
-                else:
-                    G.nodes[node]['elevation'] = 900.0
-                    G.nodes[node]['elevation_unknown'] = True
-        logger.info("Elevations loaded from DEM.")
-    except Exception as e:
-        raise DEMUnavailable(f"Failed to read DEM at {DEM_PATH}: {e}") from e
-
-def flood_ablate(G: nx.MultiDiGraph, water_level: float) -> List[int]:
-    """Returns a list of node IDs that are at or below the given water_level."""
-    initialize_elevations(G)
-    flooded_nodes = [n for n, data in G.nodes(data=True) if data.get('elevation', 900.0) <= water_level]
-    return flooded_nodes
-
-def get_elevation_bounds(G: nx.MultiDiGraph) -> Tuple[float, float]:
-    """Returns the (min, max) elevation in the graph."""
-    initialize_elevations(G)
-    elevations = [data.get('elevation', 900.0) for _, data in G.nodes(data=True)]
+    points = [(node, data["x"], data["y"]) for node, data in graph.nodes(data=True)
+              if data.get("x") is not None and data.get("y") is not None
+              and isfinite(data["x"]) and isfinite(data["y"])]
+    elevations = {}
+    with rasterio.open(path) as src:
+        if not src.crs:
+            raise DEMUnavailable("The DEM needs a coordinate reference system.")
+        if points:
+            nodes, xs, ys = zip(*points)
+            xs, ys = transform(graph.graph.get("crs") or "EPSG:4326", src.crs, xs, ys)
+            for node, x, y, value in zip(nodes, xs, ys, src.sample(zip(xs, ys), indexes=1, masked=True)):
+                row, col = src.index(x, y)
+                if 0 <= row < src.height and 0 <= col < src.width and not np.ma.is_masked(value[0]):
+                    meters = float(value[0]) * src.scales[0] + src.offsets[0]
+                    if isfinite(meters):
+                        elevations[node] = meters
     if not elevations:
-        return 850.0, 950.0
+        raise DEMUnavailable("The DEM contains no valid elevations at road junctions in this area.")
+    return elevations
+
+
+def initialize_elevations(graph):
+    try:
+        path = Path(DEM_PATH)
+        stat = path.stat()
+        return _sample(graph, str(path), stat.st_mtime_ns, stat.st_size)
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        raise DEMUnavailable(f"Cannot sample {DEM_PATH}: {exc}") from exc
+
+
+def flood_ablate(graph, water_level):
+    return [node for node, elevation in initialize_elevations(graph).items() if elevation <= water_level]
+
+
+def get_elevation_bounds(graph):
+    elevations = initialize_elevations(graph).values()
     return min(elevations), max(elevations)

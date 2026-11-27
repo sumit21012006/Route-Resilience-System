@@ -14,6 +14,7 @@ from albumentations.pytorch import ToTensorV2
 def get_train_transforms(tile_size: int = 512) -> A.Compose:
     """Full augmentation pipeline for training (geometric + photometric + occlusion)."""
     return A.Compose([
+        A.Resize(tile_size, tile_size),
         # Geometric
         A.RandomSizedCrop(min_max_height=(int(tile_size * 0.7), tile_size), size=(tile_size, tile_size), p=0.5),
         A.HorizontalFlip(p=0.5),
@@ -76,7 +77,7 @@ def _canopy_occlusion(p: float = 0.5) -> A.BasicTransform:
         num_holes_range=(4, 12),
         hole_height_range=(16, 64),
         hole_width_range=(16, 64),
-        fill=(34, 85, 34),          # dark green
+        fill_value=(34, 85, 34),          # dark green
         p=p,
     )
 
@@ -94,12 +95,12 @@ def _shadow_overlay(p: float = 0.4) -> A.BasicTransform:
 def _cloud_blob(p: float = 0.2) -> A.BasicTransform:
     """Simulate cloud/haze occlusion with random bright white patches + blur."""
     return A.OneOf([
-        A.RandomFog(fog_coef_range=(0.3, 0.6), alpha_coef=0.1, p=1.0),
+        A.RandomFog(fog_coef_lower=0.3, fog_coef_upper=0.6, alpha_coef=0.1, p=1.0),
         A.CoarseDropout(
             num_holes_range=(1, 4), 
             hole_height_range=(64, 128), 
             hole_width_range=(64, 128),
-            fill=220,  # white-ish cloud
+            fill_value=220,  # white-ish cloud
             p=1.0,
         ),
     ], p=p)
@@ -111,6 +112,6 @@ def _vehicle_clutter(tile_size: int, p: float = 0.3) -> A.BasicTransform:
         num_holes_range=(10, 30),
         hole_height_range=(2, max(4, tile_size // 64)),
         hole_width_range=(4, max(8, tile_size // 32)),
-        fill=0,
+        fill_value=0,
         p=p,
     )

@@ -25,8 +25,7 @@ AOI_EAST  = float(os.getenv("AOI_EAST",  77.64))
 class GraphStore:
     # _raw / _ml_healed hold graphs derived from the ML segmentation pipeline.
     # They are DELIBERATELY not readable by the simulation endpoints: a skeleton
-    # graph carries pixel-derived coordinates linearly stretched over the AOI
-    # bounding box, so letting it replace the city graph silently invalidates the
+    # graph carries image pixel coordinates, so letting it replace the city graph silently invalidates the
     # geospatial basis of every downstream result.
     _raw:             Optional[nx.Graph] = None
     _ml_healed:       Optional[nx.Graph] = None
@@ -99,8 +98,7 @@ def skeleton_to_graph(skeleton: np.ndarray, pixel_to_meter: float = 1.0) -> nx.G
     Returns:
         G: nx.Graph with node attrs {x, y} and edge attr {length, weight}.
     """
-    h, w = skeleton.shape
-    G = nx.Graph()
+    G = nx.Graph(coordinate_space="pixel", length_scale=pixel_to_meter, artifact="satellite road mask")
 
     # Index skeleton pixels
     ys, xs = np.where(skeleton)
@@ -120,8 +118,7 @@ def skeleton_to_graph(skeleton: np.ndarray, pixel_to_meter: float = 1.0) -> nx.G
     # Map pixel → node ID
     pixel_to_node: Dict[Tuple[int, int], int] = {}
     for node_id, (r, c) in enumerate(sorted(node_pixels)):
-        lat, lon = _pixel_to_latlon(r, c, h, w)
-        G.add_node(node_id, y=lat, x=lon, pixel_r=r, pixel_c=c)
+        G.add_node(node_id, y=r, x=c, pixel_r=r, pixel_c=c)
         pixel_to_node[(r, c)] = node_id
 
     # Trace edges by walking the skeleton between node pixels
@@ -157,21 +154,12 @@ def skeleton_to_graph(skeleton: np.ndarray, pixel_to_meter: float = 1.0) -> nx.G
                             max(pixel_to_node[start_px], pixel_to_node[curr_px]))
                 if edge_key not in visited_edges:
                     length = _path_length(path) * pixel_to_meter
-                    speed = 30.0  # default 30 km/h for skeleton roads
                     G.add_edge(pixel_to_node[start_px], pixel_to_node[curr_px],
-                               length=length, weight=length, path_pixels=len(path),
-                               speed_kph=speed, time_s=length / (speed * 1000 / 3600))
+                               length=length, weight=length, path_pixels=len(path))
                     visited_edges.add(edge_key)
 
     logger.info(f"Graph built: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges")
     return G
-
-
-def _pixel_to_latlon(r: int, c: int, h: int, w: int) -> Tuple[float, float]:
-    """Map pixel (row, col) → (lat, lon) using linear interpolation over the AOI bounding box."""
-    lat = AOI_NORTH - (r / h) * (AOI_NORTH - AOI_SOUTH)
-    lon = AOI_WEST  + (c / w) * (AOI_EAST  - AOI_WEST)
-    return lat, lon
 
 
 def _path_length(path) -> float:
@@ -313,7 +301,11 @@ async def _load_osm_graph() -> nx.Graph:
     import pickle
 
     backend_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    cache_path = os.path.join(backend_dir, "data", "graphs", "osm_fallback.gpickle")
+    bbox = (AOI_SOUTH, AOI_WEST, AOI_NORTH, AOI_EAST)
+    if not (-90 <= AOI_SOUTH < AOI_NORTH <= 90 and -180 <= AOI_WEST < AOI_EAST <= 180):
+        raise ValueError("Invalid AOI bounds")
+    filename = "osm_fallback.gpickle" if bbox == (12.92, 77.57, 12.99, 77.64) else "osm_" + "_".join(map(str, bbox)) + ".gpickle"
+    cache_path = os.path.join(backend_dir, "data", "graphs", filename)
     os.makedirs(os.path.dirname(cache_path), exist_ok=True)
     ox.settings.use_cache = True
     ox.settings.cache_folder = os.path.join(backend_dir, "cache")

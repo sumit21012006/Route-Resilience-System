@@ -135,6 +135,9 @@ def compute_route(
         except (nx.NetworkXNoPath, nx.NodeNotFound):
             break
 
+        if alt_path == path_nodes or any(a["path_nodes"] == list(map(str, alt_path)) for a in result["alternatives"]):
+            break
+
         alt_stats = _path_stats(G, alt_path, weight_type)  # measure on real graph
         label, trade_off = alt_labels[idx] if idx < len(alt_labels) else (f"Alt {idx + 1}", "")
 
@@ -241,6 +244,6 @@ def compute_relief_camps(G: nx.Graph, k: int = 3) -> dict:
 
     for i, camp in enumerate(results):
         camp["node_count"] = camp_counts.get(i, 0)
-        camp["population_estimate"] = camp_counts.get(i, 0) * 1008
+
 
     return {"camps": results, "catchment_mapping": catchment_mapping}

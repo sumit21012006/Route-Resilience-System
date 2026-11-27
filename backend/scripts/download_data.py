@@ -13,7 +13,7 @@ Usage:
 import asyncio
 import logging
 import os
-import pickle
+from dotenv import load_dotenv
 import sys
 from pathlib import Path
 
@@ -24,41 +24,17 @@ logger = logging.getLogger(__name__)
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+
 async def download_osm_graph():
-    import osmnx as ox
+    from app.graph_pipeline.graph_build import _load_osm_graph
 
-    south = float(os.getenv("AOI_SOUTH", "12.92"))
-    west  = float(os.getenv("AOI_WEST",  "77.57"))
-    north = float(os.getenv("AOI_NORTH", "12.99"))
-    east  = float(os.getenv("AOI_EAST",  "77.64"))
-
-    cache_path = Path("data/graphs/osm_fallback.gpickle")
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if cache_path.exists():
-        logger.info(f"OSM graph already cached at {cache_path}. Skipping download.")
-        return
-
-    logger.info(f"Downloading OSM road network for bbox ({south},{west},{north},{east}) …")
-    G_osm = ox.graph_from_bbox(bbox=(north, south, east, west),
-                                network_type="drive", simplify=True)
-    G = ox.convert.to_undirected(G_osm)
-
-    for node_id, data in G.nodes(data=True):
-        data["x"] = data.get("x", data.get("lon", 0.0))
-        data["y"] = data.get("y", data.get("lat", 0.0))
-    for u, v, data in G.edges(data=True):
-        length = data.get("length", 1.0)
-        data["weight"] = length
-        data["length"] = length
-
-    with open(cache_path, "wb") as f:
-        pickle.dump(G, f)
-    logger.info(f"✓ OSM graph saved: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges → {cache_path}")
+    await _load_osm_graph()
 
 
 async def download_hospitals():
-    from app.integrations.overpass import fetch_hospitals
+    from app.integrations.overpass import fetch_facilities
 
     south = float(os.getenv("AOI_SOUTH", "12.92"))
     west  = float(os.getenv("AOI_WEST",  "77.57"))
@@ -66,8 +42,9 @@ async def download_hospitals():
     east  = float(os.getenv("AOI_EAST",  "77.64"))
 
     logger.info("Fetching hospital POIs from Overpass …")
-    hospitals = await fetch_hospitals(south=south, west=west, north=north, east=east)
-    logger.info(f"✓ Found {len(hospitals)} hospitals, cached to data/cache/")
+    for amenities in [["hospital", "clinic", "health_post"], ["fire_station", "police"]]:
+        items = await fetch_facilities(south, west, north, east, amenities=amenities)
+        logger.info("Cached %d facilities for %s", len(items), ", ".join(amenities))
 
 
 async def main():

@@ -96,7 +96,7 @@ def generate_gradcam(model_image_np: np.ndarray, visual_image_np: np.ndarray, ta
     model = _get_model()
     model.eval()
 
-    input_tensor = preprocess(model_image_np)
+    input_tensor = preprocess(model_image_np, model.tile_size)
     input_tensor.requires_grad_(True)
 
     cam_gen = GradCAM(model)

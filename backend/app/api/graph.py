@@ -29,6 +29,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _tile_geometry(graph):
+    if graph.graph.get("coordinate_space") != "pixel":
+        return {"graph_geojson": graph_to_geojson(graph)}
+    return {"graph_geojson": None, "coordinate_space": "pixel", "pixel_graph": {
+        "nodes": [{"id": str(n), "column": d["x"], "row": d["y"]} for n, d in graph.nodes(data=True)],
+        "edges": [{"from": str(u), "to": str(v), "length_px": d["length"],
+                   "inferred": bool(d.get("is_bridge"))} for u, v, d in graph.edges(data=True)],
+    }}
+
+
 @router.post("/build")
 def build_graph(payload: dict = Body(...)):
     """
@@ -60,11 +70,18 @@ def build_graph(payload: dict = Body(...)):
     G = skeleton_to_graph(skeleton)
     GraphStore.set_raw(G)
 
-    geojson = graph_to_geojson(G)
     metrics = compute_graph_metrics(G)
 
+    ratio = None
+    if payload.get("heal") is True:
+        healed = heal_graph(G)
+        GraphStore.set_ml_healed(healed)
+        healed_metrics = compute_graph_metrics(healed)
+        if metrics["largest_component_size"]:
+            ratio = healed_metrics["largest_component_size"] / metrics["largest_component_size"]
     return JSONResponse({
-        "graph_geojson": geojson,
+        "connectivity_ratio": ratio,
+        **_tile_geometry(G),
         "metrics": metrics,
         "node_count": G.number_of_nodes(),
         "edge_count": G.number_of_edges(),
@@ -89,10 +106,9 @@ def heal_road_graph():
 
     raw_metrics = compute_graph_metrics(raw)
     healed_metrics = compute_graph_metrics(healed)
-    geojson = graph_to_geojson(healed)
 
     return JSONResponse({
-        "graph_geojson": geojson,
+        **_tile_geometry(healed),
         "before": raw_metrics,
         "after": healed_metrics,
         "connectivity_ratio": (

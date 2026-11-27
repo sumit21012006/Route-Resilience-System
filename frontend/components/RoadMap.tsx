@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MapContainer, TileLayer, WMSTileLayer, CircleMarker, Popup, Marker, useMap, useMapEvents, GeoJSON } from "react-leaflet";
+import { MapContainer, TileLayer, CircleMarker, Popup, Marker, useMap, useMapEvents, GeoJSON } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { centralityColor, findNearestNodeId } from "@/lib/utils";
@@ -97,7 +97,7 @@ export default function RoadMap({
     dark: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     light: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     satellite: 'Tiles &copy; Esri &mdash; World Imagery',
-    bhuvan: 'Esri World Topo Map | ISRO NNRMS Terrain Analysis &copy; <a href="https://bhuvan.nrsc.gov.in">NRSC/ISRO</a>'
+    bhuvan: 'Imagery &copy; Esri | Road classes &copy; OpenStreetMap contributors'
   };
 
   // ISRO mode: classify roads by highway type → colour-coded criticality tier
@@ -254,7 +254,7 @@ export default function RoadMap({
               : "text-gray-400 hover:text-white hover:bg-white/5"
           }`}
         >
-          ISRO
+          Road classes
         </button>
       </div>
 
@@ -267,7 +267,7 @@ export default function RoadMap({
           boxShadow: '0 4px 24px rgba(0,0,0,0.6)'
         }}>
           <div style={{ fontSize: '10px', color: '#FF9900', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '8px' }}>
-            🛰️ ISRO NNRMS — Criticality
+            OpenStreetMap road classes
           </div>
           
           <div style={{ fontSize: '9px', color: '#9CA3AF', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Road Infrastructure (Lines)</div>
@@ -281,7 +281,6 @@ export default function RoadMap({
             <div key={tier} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
               <div style={{ width: '24px', height: '3px', background: color, borderRadius: '2px', flexShrink: 0 }} />
               <span style={{ fontSize: '9px', color: '#D1D5DB' }}>{label}</span>
-              <span style={{ fontSize: '8px', color: color, fontWeight: 700, marginLeft: 'auto' }}>{tier}</span>
             </div>
           ))}
 
@@ -585,7 +584,6 @@ function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRout
     activeGeojson = alts[1].path_geojson;
   }
 
-  console.log("RouteLayer rendering: activeRoute=", activeRoute, "hasGeojson=", !!activeGeojson);
 
   return (
     <>
@@ -617,29 +615,19 @@ function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRout
 }
 
 function FloodLayer({ floodNodes, graphGeojson }: { floodNodes: string[], graphGeojson: GeoJSON.FeatureCollection }) {
-  const points = useMemo(() => new Map(graphGeojson.features
-    .filter(f => f.geometry.type === "Point")
-    .map(f => [String(f.properties?.id), f])), [graphGeojson]);
-  const nodes = floodNodes.map(id => {
-    const f = points.get(String(id));
-    if (!f || f.geometry.type !== "Point") return null;
-    return { id, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
-  }).filter(Boolean) as { id: string, lat: number, lon: number }[];
-
-  return (
-    <>
-      {nodes.map(n => (
-        <CircleMarker
-          key={`flood-${n.id}`}
-          center={[n.lat, n.lon]}
-          radius={5}
-          pathOptions={{ color: "transparent", fillColor: "#0099FF", fillOpacity: 0.8 }}
-        >
-          <Popup>Flooded Node: {n.id}</Popup>
-        </CircleMarker>
-      ))}
-    </>
-  );
+  const map = useMap();
+  useEffect(() => {
+    const ids = new Set(floodNodes);
+    const layer = L.geoJSON(graphGeojson, {
+      filter: feature => feature.geometry.type === "Point" && ids.has(String(feature.properties?.id)),
+      interactive: false,
+      pointToLayer: (_, point) => L.circleMarker(point, {
+        radius: 3, stroke: false, fillColor: "#0099ff", fillOpacity: 0.75, interactive: false
+      })
+    }).addTo(map);
+    return () => { layer.remove(); };
+  }, [map, graphGeojson, floodNodes]);
+  return null;
 }
 
 function ReliefCampLayer({ reliefCamps }: { reliefCamps: Array<{ id: string; lat: number; lng: number }> }) {
@@ -656,7 +644,7 @@ function ReliefCampLayer({ reliefCamps }: { reliefCamps: Array<{ id: string; lat
         <Marker key={`camp-${c.id}`} position={[c.lat, c.lng]} icon={campIcon}>
           <Popup>
             <div className="text-sm font-semibold">Relief Camp {i + 1}</div>
-            <div className="text-xs text-gray-400">Optimal location for node {c.id}</div>
+            <div className="text-xs text-gray-400">Candidate junction {c.id}</div>
           </Popup>
         </Marker>
       ))}

@@ -182,7 +182,11 @@ def test_ml_pipeline_cannot_mutate_the_analysis_graph(chokepoint):
     mask[:, 45:50] = 255
     buf = io.BytesIO()
     Image.fromarray(mask).save(buf, format="PNG")
-    gapi.build_graph({"mask_b64": base64.b64encode(buf.getvalue()).decode()})
+    import json
+    result = json.loads(gapi.build_graph({"mask_b64": base64.b64encode(buf.getvalue()).decode()}).body)
+    assert result["graph_geojson"] is None
+    assert result["coordinate_space"] == "pixel"
+    assert result["pixel_graph"]["nodes"]
     gapi.heal_road_graph()
 
     assert GraphStore.get_healed().number_of_nodes() == before, (
@@ -252,7 +256,7 @@ def test_flood_endpoint_refuses_without_a_dem(chokepoint):
     assert exc.value.status_code == 503
 
 
-def test_evacuation_endpoint_declares_itself_unimplemented(chokepoint):
+def test_evacuation_endpoint_requires_counts(chokepoint):
     from fastapi import HTTPException
 
     from app.api.simulation import EvacuationRequest, run_evacuation
@@ -260,5 +264,5 @@ def test_evacuation_endpoint_declares_itself_unimplemented(chokepoint):
     GraphStore.set_healed(chokepoint)
     with pytest.raises(HTTPException) as exc:
         run_evacuation(EvacuationRequest(ablated_node_ids=[]))
-    assert exc.value.status_code == 503
-    assert exc.value.detail["error"] == "not_implemented"
+    assert exc.value.status_code == 422
+    assert "shelter_capacity" in exc.value.detail
