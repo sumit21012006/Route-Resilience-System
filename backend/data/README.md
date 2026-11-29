@@ -8,7 +8,7 @@ Large data and trained weights are intentionally excluded from Git. Endpoints th
 | OD matrix | `census/od_matrix.csv` | Traffic-impact simulation |
 | Road conditions | `infrastructure/road_conditions.csv` | Road-condition forecasting |
 | WorldPop/census data | `infrastructure/worldpop_bengaluru.csv` | Accessibility/equity analysis |
-| Road-segmentation checkpoint | `experiments/road_ablation/checkpoints/stratified_segformer_mit_b2.pth` | Explain/image segmentation |
+| Road-segmentation checkpoint | `checkpoints_protected/stratified_segformer_mit_b2.pth` | Explain/image segmentation |
 | Native SpaceNet crops | `spacenet_roads/native/` | Native-resolution training |
 
 ## Input formats
