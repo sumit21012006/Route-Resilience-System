@@ -1,8 +1,8 @@
 """
 Segmentation model definitions.
 
-Default: U-Net with ResNet-50 encoder (segmentation-models-pytorch).
-Stretch: SegFormer-style Transformer backbone via the `transformers` library.
+Default: U-Net with a pretrained ResNet encoder (segmentation-models-pytorch).
+Alternative: SegFormer with a genuinely pretrained MIT-B2 backbone.
 """
 import os
 import logging
@@ -31,7 +31,7 @@ def build_model(
 
     Args:
         variant: Architecture variant.
-        encoder: SMP encoder name (ignored for segformer).
+        encoder: SMP encoder name or Hugging Face SegFormer checkpoint suffix.
         weights: Pre-trained weights (imagenet or None).
         num_classes: Output channels (1 for binary road mask).
 
@@ -39,7 +39,7 @@ def build_model(
         PyTorch nn.Module ready for training or inference.
     """
     if variant == "segformer":
-        return _build_segformer(num_classes)
+        return _build_segformer(num_classes, encoder=encoder, weights=weights)
     else:
         return _build_smp(variant, encoder, weights, num_classes)
 
@@ -65,33 +65,44 @@ def _build_smp(variant, encoder, weights, num_classes):
     return model
 
 
-def _build_segformer(num_classes: int):
+def _build_segformer(num_classes: int, encoder="mit-b2", weights="imagenet"):
     """
-    Lightweight SegFormer (MIT-b0 backbone) via HuggingFace transformers.
+    SegFormer with a pretrained MIT backbone via Hugging Face Transformers.
     Wraps SegformerForSemanticSegmentation with a thin adapter for
     (B, C, H, W) → (B, num_classes, H, W) output.
     """
+    if weights is None:
+        raise RuntimeError("SegFormer must use pretrained backbone weights; remove --from-scratch.")
     try:
-        from transformers import SegformerForSemanticSegmentation, SegformerConfig
+        from transformers import SegformerForSemanticSegmentation
     except ImportError:
         raise RuntimeError("transformers not installed. Run: pip install transformers")
 
-    config = SegformerConfig.from_pretrained(
-        "nvidia/segformer-b0-finetuned-ade-512-512",
-        num_labels=num_classes,
-        ignore_mismatched_sizes=True,
-    )
-    model = SegformerForSemanticSegmentation(config)
-    logger.info("Built SegFormer (MIT-b0) model")
-    return SegFormerWrapper(model)
+    source = encoder if encoder.startswith("nvidia/") else f"nvidia/{encoder}"
+    if source == "nvidia/resnet34":
+        source = "nvidia/mit-b2"
+    try:
+        model = SegformerForSemanticSegmentation.from_pretrained(
+            source,
+            num_labels=num_classes,
+            ignore_mismatched_sizes=True,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"Could not load pretrained SegFormer weights from {source!r}. "
+            "Check network/cache access; random initialization is intentionally disabled."
+        ) from exc
+    logger.info("Built SegFormer with pretrained backbone: %s", source)
+    return SegFormerWrapper(model, pretrained_source=source)
 
 
 class SegFormerWrapper(nn.Module):
     """Thin wrapper to produce (B, num_classes, H, W) from SegFormer."""
 
-    def __init__(self, base_model):
+    def __init__(self, base_model, pretrained_source):
         super().__init__()
         self.model = base_model
+        self.pretrained_source = pretrained_source
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         outputs = self.model(pixel_values=x)

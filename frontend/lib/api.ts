@@ -265,9 +265,12 @@ function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function fetchResponse<T>(path: string, init?: RequestInit): Promise<T> {
+  const isMultipart = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const headers = new Headers(init?.headers);
+  if (!isMultipart && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    headers,
   });
   if (!res.ok) {
     const raw = await res.text().catch(() => res.statusText);
@@ -580,6 +583,9 @@ export interface EquityMetricsResponse {
 
 export interface TrafficImpactResponse {
   total_daily_trips: number;
+  od_row_count: number;
+  positive_od_pairs: number;
+  snapped_od_pairs: number;
   affected_daily_trips: number;
   delayed_daily_trips: number;
   severed_daily_trips: number;
@@ -587,6 +593,22 @@ export interface TrafficImpactResponse {
   baseline_unreachable_daily_trips: number;
   total_commuter_hours_lost: number;
   data_provenance?: DataProvenance;
+}
+
+export interface TrafficDataStatus {
+  available: boolean;
+  path: string;
+  row_count?: number;
+  positive_od_pairs?: number;
+  total_daily_trips?: number;
+  source?: string;
+  survey_year?: number;
+  license?: string;
+  original_filename?: string;
+  sha256?: string;
+  imported_utc?: string;
+  metadata_present: boolean;
+  checksum_matches_metadata?: boolean | null;
 }
 
 export interface ZoneForecast {
@@ -621,6 +643,24 @@ export async function getTrafficImpact(ablatedNodeIds: string[] = []): Promise<T
     method: "POST",
     body: JSON.stringify({ ablated_node_ids: ablatedNodeIds }),
   });
+}
+
+export async function getTrafficDataStatus(): Promise<TrafficDataStatus> {
+  return request<TrafficDataStatus>(`/simulate/traffic-data`);
+}
+
+export async function uploadTrafficData(
+  file: File,
+  source: string,
+  surveyYear: number,
+  licenseName = "",
+): Promise<TrafficDataStatus> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("source", source);
+  form.append("survey_year", String(surveyYear));
+  form.append("license_name", licenseName);
+  return request<TrafficDataStatus>(`/simulate/traffic-data`, { method: "POST", body: form });
 }
 
 export async function getDegradationForecast(

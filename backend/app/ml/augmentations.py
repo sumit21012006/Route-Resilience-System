@@ -7,44 +7,72 @@ Includes occlusion simulation transforms:
 - Atmospheric haze (fog simulation)
 """
 import numpy as np
+import cv2
 import albumentations as A
 from albumentations.pytorch import ToTensorV2
 
+_ALBUMENTATIONS_V2 = tuple(int(part) for part in A.__version__.split(".")[:2]) >= (2, 0)
 
-def get_train_transforms(tile_size: int = 512) -> A.Compose:
-    """Full augmentation pipeline for training (geometric + photometric + occlusion)."""
-    return A.Compose([
-        A.Resize(tile_size, tile_size),
-        # Geometric
-        A.RandomSizedCrop(min_max_height=(int(tile_size * 0.7), tile_size), size=(tile_size, tile_size), p=0.5),
+
+def _fill_argument(value):
+    """Keep occlusion fills valid on both local Albumentations 1.x and Colab 2.x."""
+    return {"fill": value} if _ALBUMENTATIONS_V2 else {"fill_value": value}
+
+
+def _noise_transform(p: float):
+    if _ALBUMENTATIONS_V2:
+        # v2 uses standard deviation relative to a 255-valued input.
+        return A.GaussNoise(std_range=(0.009, 0.022), p=p)
+    return A.GaussNoise(var_limit=(5.0, 30.0), p=p)
+
+
+def _fog_transform(p: float):
+    if _ALBUMENTATIONS_V2:
+        return A.RandomFog(fog_coef_range=(0.3, 0.6), alpha_coef=0.1, p=p)
+    return A.RandomFog(fog_coef_lower=0.3, fog_coef_upper=0.6, alpha_coef=0.1, p=p)
+
+
+def get_train_transforms(tile_size: int = 512, strong: bool = False) -> A.Compose:
+    """Paired geometric transforms plus optional cross-city radiometric variation."""
+    geometric = [
+        # Native-resolution paired crops are selected by RoadDataset.
         A.HorizontalFlip(p=0.5),
         A.VerticalFlip(p=0.5),
         A.RandomRotate90(p=0.5),
-        A.ShiftScaleRotate(shift_limit=0.05, scale_limit=0.1, rotate_limit=30, p=0.5),
-
-        # Photometric
-        A.RandomBrightnessContrast(brightness_limit=0.3, contrast_limit=0.3, p=0.6),
-        A.HueSaturationValue(hue_shift_limit=20, sat_shift_limit=30, val_shift_limit=20, p=0.4),
-        A.CLAHE(clip_limit=4.0, tile_grid_size=(8, 8), p=0.3),
-        A.GaussNoise(p=0.3),
-        A.GaussianBlur(blur_limit=(3, 7), p=0.2),
-
-        # Occlusion simulation
-        _canopy_occlusion(p=0.4),
-        _shadow_overlay(p=0.3),
-        _cloud_blob(p=0.2),
-        _vehicle_clutter(tile_size, p=0.3),
-
+    ]
+    radiometric = [A.RandomBrightnessContrast(brightness_limit=0.15, contrast_limit=0.15, p=0.3)]
+    if strong:
+        radiometric = [
+            A.RandomBrightnessContrast(brightness_limit=0.35, contrast_limit=0.35, p=0.7),
+            A.HueSaturationValue(hue_shift_limit=25, sat_shift_limit=35, val_shift_limit=25, p=0.5),
+            A.OneOf([
+                A.RandomGamma(gamma_limit=(65, 145), p=1.0),
+                A.CLAHE(clip_limit=(2.0, 5.0), tile_grid_size=(8, 8), p=1.0),
+            ], p=0.45),
+            A.OneOf([
+                _noise_transform(p=1.0),
+                A.GaussianBlur(blur_limit=(3, 5), p=1.0),
+            ], p=0.35),
+            A.ToGray(p=0.10),
+            A.ChannelDropout(channel_drop_range=(1, 1), **_fill_argument(0), p=0.10),
+            _canopy_occlusion(p=0.25),
+            _shadow_overlay(p=0.20),
+            _cloud_blob(p=0.10),
+            _vehicle_clutter(tile_size, p=0.15),
+        ]
+    return A.Compose([
+        *geometric,
+        *radiometric,
         # Normalize (ImageNet stats)
         A.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
         ToTensorV2(),
     ])
 
 
-def get_val_transforms(tile_size: int = 512) -> A.Compose:
+def get_val_transforms(tile_size: int = 512, resize: bool = True) -> A.Compose:
     """Minimal transforms for validation (normalize only)."""
     return A.Compose([
-        A.Resize(tile_size, tile_size),
+        *([A.Resize(tile_size, tile_size, interpolation=cv2.INTER_LINEAR)] if resize else []),
         A.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
         ToTensorV2(),
     ])
@@ -77,7 +105,7 @@ def _canopy_occlusion(p: float = 0.5) -> A.BasicTransform:
         num_holes_range=(4, 12),
         hole_height_range=(16, 64),
         hole_width_range=(16, 64),
-        fill_value=(34, 85, 34),          # dark green
+        **_fill_argument((34, 85, 34)),   # dark green
         p=p,
     )
 
@@ -95,12 +123,12 @@ def _shadow_overlay(p: float = 0.4) -> A.BasicTransform:
 def _cloud_blob(p: float = 0.2) -> A.BasicTransform:
     """Simulate cloud/haze occlusion with random bright white patches + blur."""
     return A.OneOf([
-        A.RandomFog(fog_coef_lower=0.3, fog_coef_upper=0.6, alpha_coef=0.1, p=1.0),
+        _fog_transform(p=1.0),
         A.CoarseDropout(
             num_holes_range=(1, 4), 
             hole_height_range=(64, 128), 
             hole_width_range=(64, 128),
-            fill_value=220,  # white-ish cloud
+            **_fill_argument(220),  # white-ish cloud
             p=1.0,
         ),
     ], p=p)
@@ -112,6 +140,6 @@ def _vehicle_clutter(tile_size: int, p: float = 0.3) -> A.BasicTransform:
         num_holes_range=(10, 30),
         hole_height_range=(2, max(4, tile_size // 64)),
         hole_width_range=(4, max(8, tile_size // 32)),
-        fill_value=0,
+        **_fill_argument(0),
         p=p,
     )

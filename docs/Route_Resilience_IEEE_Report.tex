@@ -1,0 +1,519 @@
+% Figures use PGFPlots/TikZ and the supplied Pune comparison image.
+% Storyline: useful network analysis requires both image-scale consistency and
+% explicit graph provenance. Evidence: completed chip experiments, deployment
+% scale diagnostic, and separately labelled ongoing native-resolution training.
+% Layout verified as 12 IEEE conference pages with pdfTeX draft mode (no PDF created).
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\graphicspath{{figures/}{docs/figures/}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{url}
+\newcommand{\IoU}{\operatorname{IoU}}
+\title{Route Resilience: Satellite Road Segmentation and Scenario-Based Urban Network Analysis}
+\author{\IEEEauthorblockN{Prof. Dr. Kalyani Ghuge, Adish Nair, Sumit P. Mane, Nihar Mehakare, and Apurva Mengule}
+\IEEEauthorblockA{Department of Computer Science \& Engineering (Artificial Intelligence \& Machine Learning)\\
+Vishwakarma Institute of Technology, Pune, India\\
+kalyani.ghuge@vit.edu; adish.nair24@vit.edu; sumit.mane24@vit.edu;\\
+nihar.mehakare24@vit.edu; apurva.mengule24@vit.edu}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Road extraction becomes useful for disaster planning when its predictions can support interpretable network analysis. This report presents a working course-project system that combines satellite-image road segmentation, graph construction, bounded gap healing, and disruption scenarios. A separate OpenStreetMap network supports the Bengaluru demonstration, while uploaded imagery produces an isolated experimental graph. We evaluate U-Net with a ResNet34 encoder and SegFormer with a pretrained MIT-B2 encoder on a parent-scene-separated, three-city SpaceNet subset. The completed SegFormer experiment achieves validation road-present mean intersection over union of 0.4829 and test performance of 0.4986. A controlled city-holdout U-Net experiment reaches 0.2212 on its Paris test split, exposing a substantial transfer limitation. A Pune screenshot diagnostic shows why deployment scale matters: native tiled inference changes road coverage from 2.26 to 7.02 percent using the same checkpoint, although no pixel ground truth is available for an accuracy claim. We describe native crop preparation, class-imbalance handling, threshold selection, connectivity evaluation, and current training status. The system supports reproducible scenario exploration; its terrain and centrality approximations do not establish operational flood or traffic forecasts.
+\end{abstract}
+\begin{IEEEkeywords}
+road segmentation, SegFormer, U-Net, SpaceNet, graph resilience, flood exposure, domain generalization
+\end{IEEEkeywords}
+
+\section{Introduction}
+A road map can appear complete while failing at the one bridge that connects a neighbourhood to a hospital. This is a practical difficulty for image-based mapping: a short gap caused by tree cover may have little effect on pixel accuracy but a large effect on reachability. Conversely, a river classified as a road can create an apparently continuous corridor that does not exist. These errors make it necessary to examine segmentation and network structure together.
+
+Route Resilience studies this connection through an interactive application. A user can inspect a city network, close junctions, compare routes, and explore terrain-based flood exposure. A separate image workflow predicts a road mask from uploaded satellite imagery, converts the mask into a graph, and offers limited topological healing. The application gives students a concrete way to inspect how assumptions about image scale, missing roads, and network connectivity affect a planning scenario.
+
+
+Our central design choice is to keep authoritative map analysis separate from experimental image-derived topology. Bengaluru simulations use a cached OpenStreetMap (OSM) network. Uploading a Pune screenshot must not silently replace that network or change the city being simulated. The two workflows share visualization and graph-processing concepts, but their spatial evidence and permissible interpretations differ.
+
+
+
+\section{Literature Review}
+\subsection{Convolutional segmentation and transfer learning}
+U-Net combines an encoder that compresses spatial information with a decoder that restores dense predictions. Skip connections carry high-resolution features into the decoder, making the architecture suitable for objects whose boundaries would otherwise disappear during downsampling \cite{unet}. Roads fit this motivation because narrow branches occupy a small proportion of an image and require spatially precise outputs.
+
+ResNet supplies a reusable encoder rather than a competing complete segmentation pipeline. Its residual connections let a block learn a correction to its input and make deeper feature extractors easier to optimize \cite{resnet}. In this project, U-Net/ResNet34 means a U-Net decoder attached to a ResNet34 encoder initialized with ImageNet weights. ResNet classification features are adapted through supervised segmentation training; loading an ImageNet encoder alone does not produce a road detector.
+
+\subsection{Transformer segmentation}
+SegFormer uses a hierarchical transformer encoder and a lightweight decoder that combines features from multiple scales \cite{segformer}. The hierarchy offers a practical reason to compare it with U-Net: image context may help distinguish roads from visually similar structures, while fine-scale features remain necessary for narrow streets. This is an architectural motivation, not a guarantee that attention identifies connectivity correctly.
+
+The MIT-B2 checkpoint used here provides pretrained encoder weights. A new segmentation decoder and binary output head learn the road task. Missing decoder parameters during loading are expected when transferring an image-classification backbone; a missing encoder is not. The builder raises an error when pretrained weights cannot be loaded, preventing an accidental experiment with a randomly initialized backbone from being described as transfer learning.
+
+\subsection{Road benchmarks and topology}
+SpaceNet 3 provides satellite imagery and road centerline annotations across multiple areas of interest \cite{spacenet}. Its road challenge emphasizes network validity through Average Path Length Similarity (APLS). The distinction matters: many pixels can be correct even when disconnected predictions cannot support a route.
+
+Centerline Dice (clDice) measures agreement between skeletons and masks and is designed for tubular structures, including roads \cite{cldice}. Its differentiable counterpart can support topology-aware training, but our reported completed experiments use binary cross entropy and soft Dice. Here, hard clDice belongs to the evaluation harness. We do not attribute completed model performance to an untrained connectivity loss.
+
+\subsection{Road-Specific Segmentation Architectures}
+D-LinkNet combines a pretrained encoder with dilated convolutions to enlarge spatial context while preserving feature resolution \cite{dlinknet}. This design directly addresses a tension in road extraction: narrow roads need detailed features, whereas occluded segments need information beyond the local boundary. DeepLabv3 studies a related multiscale mechanism through atrous convolutions and spatial pyramid pooling \cite{deeplab}. These methods motivate context aggregation, but their published benchmark results cannot be transferred numerically to the present subset, label buffers, and split protocol.
+
+The architectural alternatives resolve context differently. A convolutional receptive field grows through successive local operations, whereas a hierarchical transformer exchanges information through attention at multiple feature scales. Either can confuse a river with a road when training labels do not adequately represent waterways. Architecture affects the representation available to learning; it cannot supply missing distinctions in the training distribution. Our comparison therefore includes background false-positive measures alongside overlap.
+
+\subsection{Learning Road Graphs and Connectivity}
+RoadTracer constructs a road graph through an iterative search guided by a learned decision function \cite{roadtracer}. Its motivation is that noisy segmentation maps can be difficult to repair through geometric heuristics alone. Sat2Graph instead predicts a graph-tensor representation that encodes vertices and connections in a non-recurrent model \cite{sat2graph}. Both approaches make connectivity part of the predicted representation, rather than treating every correct road pixel as equally useful for navigation.
+
+These approaches identify a limitation of the present mask-to-skeleton method. A planar pixel crossing may represent a junction, an overpass, or two disconnected routes at different heights. Skeletonization cannot resolve that ambiguity from the binary mask alone. Similarly, connecting two nearby endpoints through a minimum spanning tree optimizes a geometric cost rather than learning whether a traversable road exists. Our use of a bounded geometric repair is therefore a transparent engineering approximation; graph-prediction methods provide a stronger research direction when corresponding annotations and evaluation resources are available.
+
+Connectivity-aware evaluation and connectivity-aware learning also differ. APLS compares route lengths in matched networks, while clDice measures agreement between centerlines and foreground regions \cite{spacenet,cldice}. A model may have a favourable region-overlap score while omitting a short bridge that disconnects many routes. Conversely, a thin centerline with modest surface overlap may retain important paths. These measures should be interpreted jointly, with attention to annotation semantics and scene size.
+
+\subsection{Class Imbalance and Optimization}
+Dice-based optimization has been studied for segmentation tasks with severe foreground imbalance, including V-Net \cite{vnet}. Its relevance here is the small proportion of road pixels in urban imagery. A background-dominated pixel loss can improve while missing roads remain unresolved. Combining overlap and pixelwise supervision gives the optimizer both a regional objective and direct penalties on individual mistakes.
+
+Focal loss reduces the contribution of easy examples and concentrates learning on difficult classifications \cite{focal}. It offers a different response to imbalance from assigning every positive pixel a large constant weight. The choice matters for road extraction because a hard example may be a true narrow road, a mislabeled pixel, or a waterway with road-like appearance. Increasing its influence can help or hurt depending on annotation quality. Focal loss is reviewed as an alternative; the completed experiments reported here use weighted binary cross entropy and soft Dice.
+
+AdamW separates weight decay from the adaptive gradient update \cite{adamw}. Cosine scheduling gradually reduces the learning rate; the SGDR study provides a related cosine-schedule formulation with warm restarts \cite{sgdr}. Our schedule uses cosine annealing without restart cycles. Neither optimization device should be credited with an accuracy gain without a controlled comparison. Their role in the present method is to define a reproducible training procedure and reduce sensitivity to an arbitrarily fixed learning rate.
+
+\subsection{Datasets and Evaluation Across Regions}
+DeepGlobe frames road extraction as a dense satellite-image parsing problem \cite{deepglobe}. Together with SpaceNet, it illustrates why dataset choice affects both target definition and geographical coverage. Road-surface annotations emphasize visible width, while buffered centerlines emphasize a consistent corridor around a mapped route. A segmentation model trained on one representation may appear inaccurate under the other even when it identifies much of the same network.
+
+Cross-city validation asks a harder question than within-city testing. In a mixed-city split, training includes examples of each city's radiometry and urban form, although the parent scenes are separated. In a city-holdout split, validation and testing require transfer to distributions excluded from training. The two protocols answer different deployment questions and should not be combined into one headline accuracy. The present study includes both protocols to distinguish practical detection within represented domains from transfer to an unseen city.
+
+\begin{table*}[t]\centering\small
+\caption{Selected literature and its relationship to the proposed system. Published benchmark scores are omitted because datasets and protocols differ.}\label{tab:literature}
+\begin{tabular}{p{2.6cm}p{4.4cm}p{8.1cm}}\toprule
+Study & Main methodological idea & Relevance and remaining requirement\\\midrule
+U-Net \cite{unet} & Encoder--decoder with skip connections & Dense localization; contextual ambiguity and road connectivity require additional evaluation.\\
+ResNet \cite{resnet} & Residual feature learning & Pretrained encoder for the convolutional baseline; requires road-specific supervised fine-tuning.\\
+D-LinkNet \cite{dlinknet} & Dilated context and pretrained encoding & Road-specific context aggregation; provides an architectural alternative to local texture matching.\\
+SegFormer \cite{segformer} & Hierarchical transformer and multiscale decoder & Contextual representation used by the selected model; geographical transfer remains empirical.\\
+RoadTracer \cite{roadtracer} & Iterative learned graph construction & Makes connectivity explicit; differs from postprocessing a binary mask.\\
+Sat2Graph \cite{sat2graph} & Graph-tensor encoding & Predicts vertices and edges jointly; addresses limitations of planar mask representations.\\
+clDice \cite{cldice} & Skeleton--region agreement & Complements pixel overlap; soft topology loss is a future training comparison.\\
+SpaceNet / DeepGlobe \cite{spacenet,deepglobe} & Satellite mapping benchmarks & Provide supervised data and motivate careful label harmonization and geographic evaluation.\\\bottomrule
+\end{tabular}\end{table*}
+Table~\ref{tab:literature} organizes the literature by the information each method contributes. The research gap addressed here is the integration of reproducible dense prediction, scale-consistent inference, and interpretable network scenarios within a course-project implementation.
+
+\subsection{Research Gap}
+The engineering gap addressed by the project lies between benchmark segmentation and an interactive planning workflow. A useful application must preserve input scale, identify which graph a scenario modifies, handle disconnected routes, and refuse calculations whose required data are absent. A larger segmentation score does not by itself solve these integration problems. The application therefore treats provenance and availability as part of the result rather than leaving them implicit in the user interface.
+
+\section{Methodology}
+\subsection{Problem Formulation}
+Given an RGB image $I\in\mathbb{R}^{H\times W\times3}$, the segmentation task estimates a probability field $P_\theta(I)\in[0,1]^{H\times W}$ using parameters $\theta$. A decision threshold $\tau$ converts this field to a binary mask $M$. The subsequent geometric mapping $\Phi$ produces an image graph $G_I=\Phi(M)$. These operations address different errors: the learned predictor determines semantic road evidence, while graph construction determines how that evidence becomes vertices and edges. A gap in $M$ may disconnect $G_I$ even when most road pixels are correct.
+
+For scenario analysis, a geographic graph $G_A=(V_A,E_A)$ represents the configured study area. A closure set $C\subseteq V_A$ produces $G_A\setminus C$. Reachability, route length, component size, and centrality are computed on this perturbed graph. The geographic graph and the image graph have different coordinate systems and evidence sources. The method therefore maintains their identity throughout processing.
+
+The learning objective and application objective are related but distinct. Segmentation seeks agreement with annotated road pixels. Network analysis seeks interpretable changes in accessibility under a stated perturbation. We evaluate the former with labelled imagery and describe the latter through explicit graph operations. An operational emergency-routing claim would additionally require accurate restrictions, passability, traffic observations, and validation against actual journeys.
+
+\subsection{System Architecture}
+\subsubsection{Two spatial workflows}
+Fig.~\ref{fig:architecture} shows the application as two workflows. The simulation branch loads a geographic network for a configured area of interest (AOI), combines it with available terrain or facility data, and exposes graph scenarios. The image branch decodes an upload, predicts road probabilities, thresholds the result, and builds an experimental topology. Its healed graph occupies a separate storage slot.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[node distance=9mm and 12mm,box/.style={draw,rounded corners,align=center,font=\small,text width=32mm,minimum height=12mm},arr/.style={-{Latex},thick}]
+\node[box,fill=blue!8] (osm) {Configured Bengaluru AOI\\OSM road network};
+\node[box,right=of osm] (analysis) {Geographic analysis graph\\cached topology};
+\node[box,right=of analysis] (scenario) {Closures, routes, centrality\\terrain exposure};
+\node[box,right=of scenario,fill=green!8] (ui) {Web interface\\map and scenario results};
+\node[box,below=17mm of osm,fill=blue!8] (image) {Uploaded satellite RGB\\image or screenshot};
+\node[box,right=of image] (ml) {Normalized overlapping tiles\\SegFormer road probabilities};
+\node[box,right=of ml] (graph) {Binary mask and skeleton\\isolated image graph};
+\node[box,right=of graph] (heal) {Bounded MST healing\\image explanation view};
+\draw[arr] (osm)--(analysis);\draw[arr] (analysis)--(scenario);\draw[arr] (scenario)--(ui);
+\draw[arr] (image)--(ml);\draw[arr] (ml)--(graph);\draw[arr] (graph)--(heal);\draw[arr] (heal)--(ui);
+\node[font=\small,align=center,below=5mm of graph] {Image topology does not replace the city simulation graph.};
+\end{tikzpicture}
+\caption{System architecture. The geographic simulation and uploaded-image workflows have distinct graph states and meet at the presentation layer.}
+\label{fig:architecture}
+\end{figure*}
+
+
+
+\subsubsection{Evidence and unavailable inputs}
+The response model distinguishes measured inputs, derived quantities, assumptions, and unavailable artifacts. A shortest path computed from mapped edge lengths is derived from map evidence. A travel time estimated with an assumed speed adds another modelling assumption. An absent origin--destination matrix cannot be replaced by a plausible-looking traffic demand table.
+
+
+\subsubsection{Geographic versus image coordinates}
+A map network has geographic coordinates and edge lengths that can support distance-based analysis. A screenshot supplies pixels and may omit reliable georeferencing. Skeleton topology can still be displayed in image coordinates, but metric lengths require an explicit scale or a georeferenced raster. The scale bar visible on a screenshot is a visual clue, not a complete spatial reference system.
+
+
+\subsection{Data Preparation}
+\subsubsection{Completed three-city subset}
+The completed segmentation study uses 960 prepared chips from Las Vegas, Shanghai, and Paris. Four chips originate from each of 240 parent scenes. The deterministic stratified split contains 672 training chips, 144 validation chips, and 144 test chips. Every parent scene belongs to exactly one partition. A different evaluation protocol holds out cities: Las Vegas for training, Shanghai for validation, and Paris for testing.
+
+Parent-scene grouping is required because adjacent chips share texture, road layout, and acquisition conditions. A random chip split could put neighbouring pieces of one scene into both training and validation and reward memorization. Grouping prevents that direct form of tile leakage. It does not prove geographic independence between distinct parent scenes, and it does not balance every possible acquisition or urban-form attribute.
+
+
+\subsubsection{Label semantics}
+The project rasterizes road centerlines into fixed-width buffers. The learning target is therefore a buffered representation of centerline geometry, rather than a survey of the visible asphalt boundary. This affects interpretation near wide highways, road shoulders, parking areas, and junctions. A visually plausible road-surface mask can disagree with a narrow reference buffer without being entirely useless for mapping.
+
+Native preparation uses a 16-pixel road buffer width at the source-image scale. Sample metadata record the dataset identifier and target type. These fields are needed before combining sources with different definitions of road. A surface-labelled dataset must not be pooled silently with buffered centerlines and then interpreted as if both provided the same supervision.
+
+\subsubsection{Native-resolution preparation}
+The native pipeline cuts overlapping $256\times256$ patches from $1300\times1300$ RGB scenes without reducing an entire quadrant to the patch size. With a stride of 128 pixels and edge-anchored windows, each parent scene produces 100 patches. The 240 selected scenes yield 24,000 patches: 16,800 training, 3,600 validation, and 3,600 test patches.
+
+Table~\ref{tab:native} shows the city composition of the native partitions. Each partition reuses the parent assignments of the chip study. The larger number of patches increases training exposures, but it does not increase the number of independent parent scenes. Overlapping crops are correlated samples.
+
+\begin{table}[t]\centering
+\caption{Native crops and parent scenes. Parent assignments remain fixed across training seeds.}\label{tab:native}
+\begin{tabular}{lrrr}\toprule
+ & Train & Validation & Test\\\midrule
+Las Vegas crops & 11,200 & 2,400 & 2,400\\
+Paris crops & 2,800 & 600 & 600\\
+Shanghai crops & 2,800 & 600 & 600\\
+All parent scenes & 168 & 36 & 36\\\bottomrule
+\end{tabular}\end{table}
+
+
+\subsubsection{Image decoding and normalization}
+RGB channel order is preserved through preprocessing. Eight-bit images retain their pixel values. For higher-dynamic-range raster inputs, the decoding path uses per-band percentile scaling before converting to the RGB representation expected by the model. This operation must be considered when comparing satellite rasters with compressed map screenshots: the two input types can differ in contrast, sharpening, and radiometry.
+
+For a channel value $x\in[0,255]$, normalized input is
+\begin{equation}
+\tilde{x}_c=\frac{x_c/255-\mu_c}{s_c},
+\end{equation}
+where $\mu=(0.485,0.456,0.406)$ and $s=(0.229,0.224,0.225)$. Training crops, validation tiles, and website inference use these same ImageNet channel statistics. Masks remain binary, with positive annotation pixels mapped to one. Geometric operations must preserve image--mask alignment and avoid interpolation that creates fractional class identities.
+
+\subsubsection{Sampling and augmentation}
+For large inputs, foreground-biased cropping selects a crop containing a positive mask pixel with probability 0.8 when such pixels exist. The remaining draws allow ordinary crops, including background. This reduces the frequency of uninformative all-background updates without removing background examples from learning. In the prepared native dataset, crops already match the training dimensions; the sampling routine does not create new spatial detail within them.
+
+Horizontal and vertical flips and random quarter-turn rotations are applied jointly to image and mask. Strong augmentation additionally changes brightness, contrast, hue, saturation, gamma or local contrast, and applies light noise or blur. Image-only occlusion transforms simulate canopy, shadow, cloud-like patches, and vehicle clutter. The target remains geometrically aligned while image appearance changes.
+
+
+\subsection{Segmentation and Optimization}
+\subsubsection{U-Net with ResNet34}
+The convolutional baseline uses ResNet34 as the encoder and U-Net as the decoder. Downsampling expands the receptive field, and skip connections return localized features to successive upsampling stages. The output is a one-channel logit map. A sigmoid converts each logit into a road probability.
+
+
+\subsubsection{SegFormer MIT-B2}
+SegFormer MIT-B2 supplies hierarchical image features that are projected and fused by a segmentation decoder. For binary prediction, the classifier emits one channel. The lower-resolution decoder logits are bilinearly upsampled to match the patch dimensions before loss calculation and probability output.
+
+The architecture is selected for contextual feature integration and manageable patch-based training. It does not include a symbolic road-continuity rule. Two collinear road fragments separated by foliage may receive independent pixel predictions, and the model can leave a gap. A transformer can learn contextual continuation from examples, but collinearity alone is not a guarantee of a physical road.
+
+
+\subsubsection{Combined imbalance and overlap loss}
+Let $z_i$ denote the predicted logit, $p_i=\sigma(z_i)$ the road probability, and $y_i\in\{0,1\}$ the reference label for pixel $i$. Weighted binary cross entropy is
+\begin{equation}
+\mathcal L_{\mathrm{BCE}}=-\frac1N\sum_i\left[w_+y_i\log p_i+(1-y_i)\log(1-p_i)\right].
+\end{equation}
+The implementation uses a numerically stable loss on logits rather than taking logarithms of thresholded probabilities. The positive weight $w_+$ changes the penalty for missing a road pixel. Increasing it may improve recall, but may also increase false positives on structures with road-like appearance.
+
+Soft Dice is computed across the batch:
+\begin{equation}
+\mathcal L_{\mathrm{Dice}}=1-\frac{2\sum_i p_i y_i+\epsilon}{\sum_i p_i+\sum_i y_i+\epsilon},\qquad\epsilon=10^{-6}.
+\end{equation}
+The combined objective is
+\begin{equation}
+\mathcal L=0.5\mathcal L_{\mathrm{BCE}}+0.5\mathcal L_{\mathrm{Dice}}.
+\end{equation}
+BCE supplies pixelwise supervision, while Dice rewards overlap despite a large background region. Neither term explicitly optimizes path connectivity. The batch aggregation also means that a road-rich sample can affect the loss contribution of a road-poor sample; evaluation therefore reports per-image as well as pooled metrics.
+
+\subsubsection{Training schedule and checkpoint selection}
+The native baseline uses AdamW with learning rate $10^{-4}$, weight decay $10^{-4}$, batch size eight, a maximum of 80 epochs, and a cosine learning-rate schedule. Early stopping uses patience 15 and monitors validation road-present mean IoU. The positive weight is two, strong augmentation is enabled, and test-time augmentation (TTA) is disabled for this baseline.
+
+
+
+\subsection{Sliding-Window Inference}
+\subsubsection{The scale mismatch}
+A $1529\times1035$ screenshot contains roads represented by only a few pixels in some locations. Resizing it to a single $256\times256$ square both removes spatial detail and distorts the aspect ratio. A model trained on patches then sees a different distribution of road widths and neighbourhood scales. Returning the output to the screenshot dimensions cannot recover the lost evidence.
+
+The deployed path instead normalizes the full image and evaluates overlapping patches at the training tile size. Input dimensions and aspect ratio are maintained. Reflective boundary handling and a halo provide context at image edges; a bounded batch size controls GPU memory. Accumulation buffers remain associated with image space rather than requiring every patch activation on the GPU simultaneously.
+
+\subsubsection{Gaussian probability blending}
+With patch size $P=256$ and 50\% overlap, the nominal stride is 128 pixels. For tile $k$, let $p_k(u,v)$ be its sigmoid probability and $g_k(u,v)$ a Gaussian importance weight. The reconstructed probability at image location $(u,v)$ is
+\begin{equation}
+\bar p(u,v)=\frac{\sum_k g_k(u,v)p_k(u,v)}{\sum_k g_k(u,v)}.
+\end{equation}
+The Gaussian has a scale of approximately $P/4$ and reduces the influence of uncertain patch borders. The binary prediction is $\hat y(u,v)=\mathbf{1}[\bar p(u,v)>\tau]$, where $\tau$ is the saved threshold. Applying the threshold after blending preserves information about uncertainty in overlap regions.
+
+The procedure is illustrated in Fig.~\ref{fig:tiles}. Averaging binary masks would discard whether a pixel had probability 0.51 or 0.99 before combination. Blending probabilities is therefore necessary for a meaningful overlap calculation. The weight map also prevents pixels covered by more tiles from receiving systematically larger scores.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}[scale=.64,font=\small]
+\draw[fill=gray!8] (0,0) rectangle (5,3.5);
+\foreach \x/\y in {0/0,1.5/0,0/1.2,1.5/1.2}{\draw[blue,thick] (\x,\y) rectangle +(2.6,2.1);}
+\draw[red,very thick] (.1,.7).. controls (1.5,1.2) and (2.2,.8)..(4.8,2.9);
+\node[align=center] at (2.5,-.7){Overlapping RGB tiles\\same normalization and patch size};
+\draw[-{Latex},thick] (5.3,1.8)--(6.5,1.8);
+\node[draw,align=center,text width=2.1cm] at (8.4,1.8){Sigmoid\\Gaussian blend\\saved threshold};
+\end{tikzpicture}
+\caption{Tiled reconstruction preserves image scale and blends probabilities before thresholding. The red curve is schematic, not a measured prediction.}\label{fig:tiles}\end{figure}
+
+\subsubsection{TTA and scale diagnostics}
+Optional validation/test TTA averages aligned probability maps from the image, horizontal and vertical flips, and quarter-turn rotations. Website flip TTA is a separate, smaller transform set and is disabled by default. The two settings should not be treated as interchangeable timing configurations.
+
+A scale diagnostic evaluates the same uploaded image at 0.5, 1, and 2 times its supplied dimensions before mapping the predictions back for comparison. It explores an unknown screenshot ground sample distance; it is not a procedure for choosing a threshold using an unlabeled image. A visually appealing mask at one scale cannot establish a pixel IoU improvement without verified reference labels.
+
+\subsection{Graph Construction and Network Analysis}
+\subsubsection{Skeleton graph construction}
+The thresholded road mask is skeletonized to reduce road regions to centerline-like pixel chains. Endpoints and junctions define candidate graph vertices, while chains between them become edges. A vertex represents a location where a road ends or branches; it is a geometric entity. Edge attributes record chain length and support a spatial scale when one is supplied.
+
+Skeletonization makes graph analysis possible but inherits segmentation errors. A false-positive river becomes a graph corridor, and an unpredicted bridge may separate otherwise large components. Small clusters of skeleton pixels around a junction can also create graph artefacts. Consequently, graph connectivity is interpreted together with the mask and source image rather than used as an independent certificate of correctness.
+
+\subsubsection{Minimum-spanning-tree gap healing}
+The healing procedure finds connected components, proposes nearby node pairs between components, and scores candidates using separation and directional alignment. A component-level minimum spanning tree (MST) selects a limited set of candidate bridges. Added edges carry a bridge flag so inferred connections can be identified.
+
+This algorithm minimizes the score of a set of component links; it does not infer that every proposed link is a real road. Distance limits restrict the search, and directional alignment reduces implausible turns, but neither uses verified road-surface evidence across the gap. Two fragments on opposite banks of a river may align geometrically while remaining physically disconnected.
+
+A connectivity ratio compares the largest connected component before and after healing. A value of one means that this count did not increase. It is not a segmentation confidence, a percentage of roads recovered, or a topology accuracy score. A fully connected false-positive corridor can score well under connectivity counts, which is why reference-based metrics are required.
+
+\subsubsection{Centrality and node closures}
+For a graph $G=(V,E)$, betweenness centrality measures the share of shortest paths that pass through a vertex:
+\begin{equation}
+C_B(v)=\sum_{s\ne v\ne t}\frac{\sigma_{st}(v)}{\sigma_{st}},
+\end{equation}
+where $\sigma_{st}$ counts shortest paths from $s$ to $t$ and $\sigma_{st}(v)$ counts those passing through $v$. High betweenness identifies structural chokepoints under the assumed edge weights. It is not observed vehicle flow. Sampling source vertices reduces computational cost on the larger city graph.
+
+Ablation means removing a selected node and its incident edges from a graph copy. In the interface this corresponds to a junction closure scenario. The resulting component count, largest component, and route availability describe consequences within the represented topology. An ablation does not assert that a physical junction has failed, and it does not directly model partial lane capacity.
+
+\subsection{Disruption Modelling}
+\subsubsection{Mapped network and practical workflow}
+The configured demonstration AOI covers latitude 12.92--12.99 and longitude 77.57--77.64. The cached OSM fallback contains 13,486 nodes in the loaded deployment log. This provides a mapped road network for interactive analysis independently of the SpaceNet training cities. Bengaluru is therefore the simulation setting, not a labelled city in the completed segmentation training set.
+
+
+\subsubsection{Routing algorithm}
+Route calculation uses Dijkstra's algorithm with a selected nonnegative edge-weight attribute. For a route $\pi$, the optimization is
+\begin{equation}
+\pi^*=\arg\min_{\pi:s\leadsto t}\sum_{e\in\pi}w_e.
+\end{equation}
+The weight can represent travel time or distance. Reported travel time uses an edge time attribute when available, otherwise a configured assumed speed, defaulting to 30 km/h. The estimate therefore depends on map attributes and assumptions; it is not a live congestion measurement.
+
+
+\subsubsection{Flood exposure from terrain}
+The flood control accepts a relative water-height increment above the minimum sampled terrain elevation in the AOI. Let $z(v)$ be terrain elevation sampled at node $v$, $z_{\min}$ the minimum valid sample, and $d$ the requested increment. The water surface is
+\begin{equation}
+H=z_{\min}+d,\qquad V_f=\{v:z(v)\le H\}.
+\end{equation}
+Nodes in $V_f$ are closed in the exposure scenario. Unknown elevations remain unclassified. A missing or unreadable digital elevation model (DEM) produces an unavailable response rather than a constant elevation for every vertex.
+
+The slider value $d$ is not the local flood depth at every node. Local depth under a horizontal-water-surface assumption would be $\max(0,H-z(v))$. Distinguishing these quantities is necessary when explaining why a 1 m AOI-relative control can affect some low terrain while leaving high terrain unaffected.
+
+This is a static terrain exposure model. Drainage, rainfall intensity, hydraulic connectivity, road decks, culverts, and flow velocity are unmodelled. It may classify low terrain behind a barrier as exposed even when floodwater cannot reach it. A terrain-based educational scenario is useful for sensitivity exploration, but it is not a calibrated inundation forecast or a validated monetary-loss estimate.
+
+\subsubsection{Cascading junction removal}
+Cascade simulation begins with selected closures, recomputes centrality on the remaining graph, and identifies surviving nodes above a relative stress threshold. With threshold $\alpha$, the next removal set is
+\begin{equation}
+S_{j+1}=\{v:C_B^{(j)}(v)\ge\alpha\max_u C_B^{(j)}(u)\},
+\end{equation}
+provided the maximum centrality is positive. The default user-facing threshold is 0.7 and the default iteration limit is three. Counts are obtained from the perturbed graph without a forced decay schedule.
+
+The mechanism expresses a structural stress hypothesis. It does not solve traffic assignment or compare demand against measured junction capacities. Newly stressed counts can increase or decrease as shortest paths change. The interpretation is therefore a scenario about concentration of connectivity, not a prediction of the order in which real Bengaluru intersections will overload.
+
+\section{Experimental Setup}
+\subsection{Study Design and Reproducibility}
+The experimental design separates three questions. The first concerns class imbalance within represented cities: how strongly should positive road pixels be weighted? The second concerns representation and inference: how do a convolutional baseline, stronger image augmentation, and a pretrained transformer compare on the same parent partitions? The third concerns deployment: how does inference scale affect a large Indian screenshot? Each question uses evidence appropriate to its scope. Labelled chips support accuracy measurements; an unlabelled screenshot supports qualitative inspection and runtime measurement.
+
+The partition is the unit of data control. All children of a parent scene share a split, including overlapping native crops. The optimization seed can change while parent membership remains constant. This distinction prevents apparent improvements from being explained by easier validation membership. Training data determine gradient updates; validation data determine the selected epoch and decision threshold; test data describe the selected configuration's held-out performance.
+
+The completed model comparison contains one recorded training run per configuration. It supports descriptive comparison but cannot estimate optimization variance. The native-resolution study increases spatial detail while maintaining parent separation; its partial learning curve is presented only as optimization evidence. It supplies no completed independent test measurement and is excluded from selection of the deployed candidate.
+
+\begin{table}[t]\centering\small
+\caption{Training and inference settings for the native-resolution baseline. The completed model comparison uses the same binary prediction task.}\label{tab:hyperparameters}
+\begin{tabular}{@{}ll@{}}\toprule
+Parameter & Setting\\\midrule
+Architecture & SegFormer MIT-B2\\
+Encoder initialization & ImageNet-pretrained backbone\\
+Training patch & $256\times256$ RGB pixels\\
+Batch size & 8\\
+Optimizer & AdamW\\
+Learning rate & $10^{-4}$\\
+Weight decay & $10^{-4}$\\
+Objective & $0.5$ weighted BCE + $0.5$ Dice\\
+Positive BCE weight & 2\\
+Maximum epochs / patience & 80 / 15\\
+Learning-rate schedule & Cosine annealing\\
+Checkpoint criterion & Validation road-present mean IoU\\
+Native inference overlap & 50\%\\
+Probability fusion & Gaussian-weighted average\\\bottomrule
+\end{tabular}\end{table}
+Table~\ref{tab:hyperparameters} states the native experiment settings explicitly. Positive weighting and augmentation are experimental factors rather than undocumented corrections. Model selection occurs after complete validation, avoiding the interpretation of training loss as a substitute for generalization.
+
+\subsection{Questions and comparisons}
+The completed study asks whether positive weighting improves road overlap, whether a strong-augmentation/TTA configuration performs better than the convolutional baseline, and whether SegFormer offers a useful architecture alternative. A separate city-holdout experiment examines transfer across urban domains. The website diagnostic asks whether retaining image scale changes prediction behaviour with fixed weights and threshold.
+
+The class-weight comparison changes $w_+$ among one, two, four, and eight for U-Net/ResNet34. The architecture and augmentation configurations share the stratified split. The strong-augmentation and TTA rows have different best epochs; they are comparisons between trained configurations, not a same-checkpoint isolation of TTA. The holdout row changes the data protocol as well, so it measures a different generalization task.
+
+\subsection{Pixel metrics}
+After sigmoid conversion and thresholding, define true positives TP, false positives FP, and false negatives FN at the pixel level. The pooled metrics are
+\begin{align}
+\IoU&=\frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}+\mathrm{FN}},\\
+\mathrm{Precision}&=\frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}},\quad
+\mathrm{Recall}=\frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}},\\
+\mathrm{Dice}&=\frac{2\mathrm{TP}}{2\mathrm{TP}+\mathrm{FP}+\mathrm{FN}}.
+\end{align}
+Road-present mean IoU averages image IoUs only where the reference contains road. Road-present micro IoU pools counts over those images. These differ from a class-averaged semantic-segmentation mIoU that includes the background class. We use the road-present mean as the model-selection measure and report pooled metrics to expose size-related effects.
+
+Empty-tile false-positive rate is the fraction of reference-empty images with at least one predicted road pixel. This strict measure catches isolated false detections, while mean false-positive pixel count describes their extent. A single spurious pixel and a large false corridor both trigger the tile-level event; the magnitude metric is necessary to distinguish them.
+
+\subsection{Threshold and diagnostic protocol}
+Validation probabilities are used to select a threshold by road-present micro IoU, while checkpoint ranking uses validation road-present mean IoU. These are two explicit selection stages. The selected threshold is then applied to the corresponding test evaluation. Diagnostic panels place the RGB image beside the reference, probability map, and binary prediction, helping distinguish weak confidence from semantic confusion.
+
+Empty images deserve separate inspection because an all-background predictor can appear strong under background-dominated accuracy. Conversely, a high positive weight can produce visually dense outputs while reducing precision. Neither pixel accuracy nor predicted road-pixel ratio alone measures successful extraction.
+
+\subsection{Connectivity evaluation}
+For prediction mask $P$, reference mask $Y$, and skeleton operator $S$, define topological precision $T_p=|S(P)\cap Y|/|S(P)|$ and sensitivity $T_s=|S(Y)\cap P|/|S(Y)|$. Hard clDice is their harmonic mean:
+\begin{equation}
+\mathrm{clDice}=\frac{2T_pT_s}{T_p+T_s}.
+\end{equation}
+The evaluation harness also compares sampled shortest paths on skeleton graphs in both directions. Unmatched or disconnected paths receive maximal error, and the report includes the number of compared paths. This implemented path-similarity measure is an approximation, not the official APLS reference implementation.
+
+Scene stitching precedes connectivity evaluation because a patch boundary can otherwise truncate a valid road and dominate its score. Native crop coordinates reconstruct the parent scene, with overlap consistency checks. Water false-positive evaluation is reserved for samples with water labels; without those labels the metric is unavailable. No completed full-scene APLS or water-supervision result is claimed here.
+
+\section{Results}
+\subsection{Class-Weight Ablation}
+Moderate positive weighting gives the strongest validation mean IoU among the completed convolutional weight configurations. Fig.~\ref{fig:weights} shows a small peak at weight two rather than a monotonic improvement with stronger imbalance correction. This supports keeping the weight as a tuned hyperparameter instead of assuming that the rare class should always receive the largest penalty.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[width=\columnwidth,height=4.7cm,xlabel={Positive BCE weight},ylabel={Validation road-present mean IoU},xtick={1,2,4,8},ymin=.44,ymax=.47,grid=major]
+\addplot+[mark=*,thick] coordinates {(1,.449459)(2,.459332)(4,.451419)(8,.449577)};
+\end{axis}\end{tikzpicture}
+\caption{Completed U-Net/ResNet34 positive-weight comparison, one recorded run per configuration. No confidence intervals are available.}\label{fig:weights}\end{figure}
+
+\subsection{Architecture and Augmentation Comparison}
+Table~\ref{tab:models} reports the completed architecture/configuration results. SegFormer has the highest validation road-present mean IoU in this set. It is selected for continued deployment based on validation performance, with the completed test metrics describing the resulting candidate. Its empty-tile false-positive rate still indicates a meaningful background-error problem.
+
+\begin{table*}[t]\centering
+\caption{Completed configuration results. IoU columns are road-present image means; Dice, precision, and recall are global pixel metrics on test. Empty FPR is a tile-event fraction. All rows use positive weight two.}\label{tab:models}
+\begin{tabular}{lrrrrrrr}\toprule
+Configuration & Best epoch & Val. IoU & Test IoU & Test Dice & Precision & Recall & Empty FPR\\\midrule
+U-Net/ResNet34 &62&.4593&.4784&.6565&.6193&.6984&.3077\\
+U-Net, strong augmentation &30&.4464&.4671&.6569&.6295&.6868&.3846\\
+U-Net, strong augmentation + TTA &56&.4683&.4892&.6784&.6420&.7191&.0769\\
+SegFormer MIT-B2, strong augmentation &70&.4829&.4986&.6853&.6473&.7280&.2308\\\bottomrule
+\end{tabular}\end{table*}
+
+
+The empty-tile test denominator is small: the recorded stratified test population has 13 empty tiles. The SegFormer event fraction corresponds to three affected tiles, and the U-Net strong-augmentation/TTA fraction corresponds to one. A change of one tile therefore shifts the reported fraction substantially. These are descriptive counts, not precise estimates of an unseen city's false-positive probability.
+
+\subsection{Cross-City Generalization}
+The city-holdout U-Net configuration reaches validation road-present mean IoU of 0.1697 and Paris test mean IoU of 0.2212. Its test road-present micro IoU is 0.3058. Compared with a mixed-city protocol, the discrepancy shows that success within represented cities does not establish transfer to a new urban domain.
+
+The holdout comparison changes training and evaluation geography together. It cannot identify a unique cause such as road width, colour, roof texture, or illumination. Those are plausible error mechanisms for subsequent investigation. The result nevertheless supplies direct evidence against treating a SpaceNet checkpoint as a validated detector for arbitrary Indian map screenshots.
+
+\subsection{Qualitative Evaluation on Indian Imagery}
+Fig.~\ref{fig:punevisual} compares actual predictions for a Pune satellite-map screenshot. The same trained parameters are used throughout; the changed factor is how spatial information reaches the network. Whole-image resizing compresses narrow streets into a few pixels, while tiled inference exposes local structures at the supplied scale. The image is useful for studying deployment behaviour because it contains dense housing, a broad waterway, bridges, vegetation, and roads of several apparent widths.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth,height=12.0cm,keepaspectratio]{pune_comparison.png}
+\caption{Actual SegFormer predictions on the supplied Pune satellite-map screenshot: whole-image resizing (upper left), tiled inference at $0.5\times$ (upper right), $1\times$ (lower left), and $2\times$ (lower right). Panels show predictions over imagery, not reference annotations. Imagery supplied by the project team from Google Maps; attribution visible in the source is retained.}\label{fig:punevisual}
+\end{figure*}
+
+Visual inspection reveals both useful detections and unresolved errors. At supplied scale, many elongated street structures become visible in the prediction, but canopy-covered stretches remain discontinuous. Riverbank-like features can also produce positive responses. Because no manually verified mask accompanies this image, visual completeness cannot be translated into an IoU or recall score. The sample illustrates a failure mode and a processing difference, rather than establishing accuracy for Pune.
+
+The Pune screenshot diagnostic uses the deployed SegFormer checkpoint with a fixed threshold of 0.55 and no TTA. Table~\ref{tab:pune} reports predicted coverage and measured CUDA inference latency, averaged over three repeats after warm-up. The supplied-resolution tiled path reveals many more candidate streets than whole-image resizing, while visual inspection still shows broken roads and some riverbank confusion.
+
+\begin{table}[t]\centering
+\caption{Pune screenshot diagnostic, fixed checkpoint and threshold. Coverage is predicted road area, not accuracy. Latency is mean $\pm$ standard deviation over three repeats.}\label{tab:pune}
+\begin{tabular}{lrr}\toprule
+Input path & Coverage (\%) & Latency (s)\\\midrule
+Whole-image resize &2.26&$0.056\pm0.002$\\
+Tiled, $0.5\times$ &6.55&$1.102\pm0.015$\\
+Tiled, $1\times$ &7.02&$3.499\pm0.133$\\
+Tiled, $2\times$ &2.92&$12.672\pm0.432$\\\bottomrule
+\end{tabular}\end{table}
+
+The coverage decrease at double scale shows that more input pixels do not automatically yield a more complete mask. Rescaling changes apparent road widths and context relative to the learned patch distribution. The supplied-resolution output is a useful qualitative development result, but no verified Pune mask exists for precision, recall, or connectivity scoring. The screenshot is excluded from a quantitative accuracy claim.
+
+\subsection{Native-Resolution Learning Behaviour}
+Fig.~\ref{fig:nativecurve} presents a seven-epoch optimization diagnostic for native-resolution training. Validation overlap fluctuates despite decreasing training loss, with the highest observed mean IoU of 0.4799 at epoch six. This partial curve characterizes learning behaviour; final native test performance is unavailable.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[width=\columnwidth,height=4.8cm,xlabel={Completed epoch},ylabel={Native validation road-present mean IoU},xtick={1,...,7},ymin=.45,ymax=.49,grid=major]
+\addplot+[mark=*,thick] coordinates {(1,.4592)(2,.4778)(3,.4686)(4,.4716)(5,.4795)(6,.4799)(7,.4749)};
+\end{axis}\end{tikzpicture}
+\caption{Provisional validation learning curve for native crops, local seed 42. This is an incomplete run, with no test measurement.}\label{fig:nativecurve}\end{figure}
+
+
+\subsection{Implementation Verification}
+Synthetic tests check probability thresholding, empty-mask conventions, paired spatial transformations, parent-scene separation, output dimensions, and deterministic tiled reconstruction. Seam tests use a continuous synthetic feature crossing adjacent windows, while small-image tests exercise padding and reconstruction. These tests establish numerical and software consistency; segmentation accuracy is established separately using labelled images. Hardware and library versions are recorded for each training environment because changes in augmentation or numerical kernels may affect reproducibility.
+
+\section{Discussion}
+\subsection{Precision--Recall Characteristics}
+Fig.~\ref{fig:prcomparison} summarizes the pixel precision and recall of the completed mixed-city configurations. Recall exceeds precision in each configuration, indicating that predicted road pixels include substantial background error even when many labelled road pixels are recovered. This asymmetry is consistent with the need to evaluate waterways, roofs, and other elongated structures as hard negatives. It does not identify which background class accounts for the measured false positives, because the binary reference does not subdivide background.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[width=\columnwidth,height=5.5cm,ybar,bar width=9pt,ymin=0,ymax=1,ylabel={Global test pixel score},symbolic x coords={UNet,Aug,AugTTA,SegFormer},xtick=data,x tick label style={font=\scriptsize},legend style={at={(.5,1.03)},anchor=south,legend columns=2,font=\scriptsize},grid=major]
+\addplot coordinates {(UNet,.6193)(Aug,.6295)(AugTTA,.6420)(SegFormer,.6473)};
+\addplot coordinates {(UNet,.6984)(Aug,.6868)(AugTTA,.7191)(SegFormer,.7280)};
+\legend{Precision,Recall}
+\end{axis}\end{tikzpicture}
+\caption{Precision and recall across completed mixed-city configurations, one run per configuration. ``Aug'' denotes strong augmentation. The figure visualizes the trade-off reported in Table~\ref{tab:models}.}\label{fig:prcomparison}\end{figure}
+
+Precision matters for graph construction because a false corridor may connect regions that should be separate. Recall matters because a missed corridor may disconnect neighbourhoods. These errors are not interchangeable. The appropriate operating threshold depends on the downstream cost of adding an invalid edge versus omitting a valid one. Validation overlap supplies a consistent selection rule for this study, but an operational application would need a stated cost model and verified examples of critical crossings.
+
+\subsection{Computational Cost and Input Scale}
+Fig.~\ref{fig:latency} shows the runtime cost of preserving local image detail. Overlap increases the number of evaluated windows, and doubling both input dimensions increases the covered pixel area by a factor of four. The measured growth also includes batching and boundary effects. Gaussian fusion adds reconstruction work, but the dominant workload is repeated model inference. The single-image resize is computationally inexpensive because it evaluates one patch-sized representation, at the cost of discarding spatial detail.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{semilogyaxis}[width=\columnwidth,height=5.2cm,ybar,bar width=15pt,ymin=.02,ymax=30,ylabel={Mean inference latency (s)},symbolic x coords={Resize,Half,Native,Double},xtick=data,x tick label style={font=\scriptsize},grid=major]
+\addplot coordinates {(Resize,.056)(Half,1.102)(Native,3.499)(Double,12.672)};
+\end{semilogyaxis}\end{tikzpicture}
+\caption{Measured latency for one Pune screenshot using the same checkpoint. The logarithmic vertical axis makes the cost of whole-image resizing and overlapping inference visible together; each mean uses three repeats.}\label{fig:latency}\end{figure}
+
+The scale comparison suggests a practical distinction between resolution preservation and arbitrary upscaling. Preserving supplied resolution avoids the loss introduced by forcing a large image into one tile. Upscaling invents no new optical detail and changes apparent road widths relative to the training target. A deployment pipeline should therefore preserve resolution by default and reserve scale sweeps for diagnosis until labelled evidence establishes a better scale policy.
+
+\subsection{Consequences of Annotation Geometry}
+Fixed-width road buffers simplify supervision but impose a geometric convention on the model. At a junction, several centerline buffers merge into a broad positive region. On a divided highway, parallel buffers may remain separate or merge depending on spacing. Under tree cover, a mapped centerline can still generate a positive label even when no asphalt is visible. These cases teach different behaviours from road-surface masks that follow visible pavement.
+
+The convention also affects error attribution. A prediction that follows a broad road edge can have lower overlap than a thin prediction centered on the mapped annotation. A narrow alley omitted from the source label may count as a false positive despite looking plausible. Reliable qualitative review should therefore examine the reference definition before diagnosing the network architecture. Dataset metadata and separate per-source validation are necessary when adding new supervision.
+
+\subsection{Interpreting the Native Learning Curve}
+The partial native curve contains useful optimization evidence but cannot establish that native training outperforms the completed chip model. Overlapping crops change the training population and preserve road widths at a different image scale. Their greater count does not imply a proportional increase in independent geographical information. Evaluation on reconstructed parent scenes is needed to compare both models under a common spatial protocol.
+
+Training loss can decrease while validation overlap fluctuates because the optimized objective differs from the thresholded evaluation measure. Weighted BCE operates on all probabilities, Dice couples foreground overlap across a batch, and validation thresholds convert continuous probabilities into discrete decisions. A reduction in loss may improve confidence on easy examples without improving the location of difficult boundaries. This explains why checkpoint selection must use held-out segmentation metrics rather than the smallest training loss.
+
+\subsection{Interpretation of Model Performance}
+The completed comparison supports using a pretrained SegFormer as the current experimental image detector. It does not show that its attention mechanism is the cause of the advantage: architecture, training variation, selected epoch, and augmentation interactions are not independently isolated. The class-weight experiment similarly favours a moderate value within this setup, rather than identifying a universal road-segmentation weight.
+
+
+\subsection{Domain Shift and Semantic Ambiguity}
+The Indian example differs from SpaceNet in geography and input formation. A screenshot can contain display resampling, compression, map overlays, altered contrast, and unknown ground sample distance. Roads may also be narrower, obscured by vegetation, or visually similar to roofs and waterways. Preserving scale corrects one deployment mismatch but does not provide the missing semantic supervision.
+
+The binary target offers no explicit water class. A river false positive is penalized only through road-background labels represented in the training set. A model can therefore learn road-like elongated patterns without a reliable water distinction. Confidence near one on a river would indicate a confidently wrong prediction, not calibrated certainty. Calibration and hard-negative evaluation should be measured rather than inferred from sigmoid values.
+
+\subsection{Implications for Network Analysis}
+MST healing improves a connectivity objective under geometric assumptions. It can create a shorter graph with a physically false link. Similarly, a high centrality score describes shortest-path structure but cannot replace travel demand or junction capacities. The mapping from predicted pixels to planning conclusions must therefore carry these assumptions through the interface.
+
+
+Terrain sampling supports exposure scenarios, but the relative water control is not a spatial hydrodynamic simulation. Without verified asset footprints, replacement costs, and depth--damage functions, economic loss cannot be reported as a validated estimate. Without travel surveys or supported demand estimates, traffic-impact outputs remain unavailable. These constraints define which application results are suitable for demonstration and which need new evidence.
+
+\section{Limitations and Future Work}
+A verified Indian evaluation set is the most useful next data contribution. It should include ordinary roads as well as rivers, canals, railways, warehouse roofs, shadows, and bridges. Parent images used for evaluation must remain outside training, including crops and augmented copies. Human verification is necessary because incorrectly labelled hard negatives would train the model away from real roads.
+
+Native-resolution training should be compared with the deployed checkpoint on stitched parent scenes and the same Indian reference set. Pixel overlap, empty-background errors, clDice, and sampled path similarity should be reported together. A road mask that gains overlap by widening every road may still be worse at junction geometry; a thinner connected mask may support routing but lose surface agreement. Reporting several explicit measures makes this trade-off visible.
+
+Additional datasets require a documented target definition. SpaceNet buffered centerlines and road-surface masks should either be evaluated separately or harmonized through a stated policy. Dataset-balanced sampling can prevent the larger Las Vegas subset from dominating updates, but its effect must be measured with a fixed baseline. Geographic diversity alone does not correct inconsistent annotations.
+
+Water supervision is a separate experiment. A road/water/other head could use fully labelled land-cover data, while road-only datasets require partial-label treatment. For road-only images, unknown non-road pixels must not automatically become verified other-class pixels, since they may contain water. Bridges also require explicit inspection: suppressing every road probability near water would remove valid crossings.
+
+Soft-clDice is a candidate training term after scale and supervision are controlled \cite{cldice}. Its skeletonization scale should reflect road width in pixels, and a small weight grid should be judged using scene connectivity as well as IoU. It should be combined with a region loss rather than treated as a substitute for semantic learning. A connectivity loss can encourage continuous river errors if the model already confuses water with road.
+
+Finally, operational evaluation needs task-specific ground truth. Route analysis should compare mapped paths and travel-time assumptions with supported reference information. Flood evaluation needs observed inundation or a calibrated hydraulic reference. The project's modular boundaries make these additions possible without treating an unverified image graph as the city network.
+
+\section{Conclusion}
+Route Resilience connects road segmentation with graph-based scenario exploration through explicit spatial and data boundaries. The completed three-city study supports a pretrained SegFormer checkpoint as the current image model, while the city-holdout experiment exposes limited transfer. The Pune diagnostic shows that inference scale can alter predictions substantially even when model weights are fixed. Overlapping native tiles resolve the deployment distortion, but labelled Indian evaluation remains necessary to measure the benefit.
+
+The system is useful as an inspectable project platform: students can trace an RGB image to probabilities and topology, examine the consequences of junction closures, and distinguish terrain exposure from a flood forecast. Further work should prioritize completed native evaluations, verified hard negatives and water labels, reproducible multi-run comparisons, and connectivity-aware assessment. Those steps address the observed failure modes more directly than adding another architecture name to the interface.
+
+\begin{thebibliography}{00}
+\bibitem{dlinknet} L. Zhou, C. Zhang, and M. Wu, ``D-LinkNet: LinkNet with pretrained encoder and dilated convolution for high resolution satellite imagery road extraction,'' in \emph{Proc. IEEE/CVF CVPR Workshops}, 2018, pp. 182--186. [Online]. Available: \url{https://openaccess.thecvf.com/content_cvpr_2018_workshops/w4/html/Zhou_D-LinkNet_LinkNet_With_CVPR_2018_paper.html}
+\bibitem{deeplab} L.-C. Chen, G. Papandreou, F. Schroff, and H. Adam, ``Rethinking atrous convolution for semantic image segmentation,'' 2017, arXiv:1706.05587. [Online]. Available: \url{https://arxiv.org/abs/1706.05587}
+\bibitem{roadtracer} F. Bastani et al., ``RoadTracer: Automatic extraction of road networks from aerial images,'' in \emph{Proc. IEEE/CVF CVPR}, 2018, pp. 4720--4728. [Online]. Available: \url{https://openaccess.thecvf.com/content_cvpr_2018/html/Bastani_RoadTracer_Automatic_Extraction_CVPR_2018_paper.html}
+\bibitem{sat2graph} S. He et al., ``Sat2Graph: Road graph extraction through graph-tensor encoding,'' in \emph{Proc. European Conference on Computer Vision}, 2020. doi: 10.1007/978-3-030-58586-0\_4.
+\bibitem{vnet} F. Milletari, N. Navab, and S.-A. Ahmadi, ``V-Net: Fully convolutional neural networks for volumetric medical image segmentation,'' 2016, arXiv:1606.04797. [Online]. Available: \url{https://arxiv.org/abs/1606.04797}
+\bibitem{focal} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' 2017, arXiv:1708.02002. [Online]. Available: \url{https://arxiv.org/abs/1708.02002}
+\bibitem{adamw} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. International Conference on Learning Representations}, 2019. [Online]. Available: \url{https://arxiv.org/abs/1711.05101}
+\bibitem{sgdr} I. Loshchilov and F. Hutter, ``SGDR: Stochastic gradient descent with warm restarts,'' in \emph{Proc. International Conference on Learning Representations}, 2017. [Online]. Available: \url{https://arxiv.org/abs/1608.03983}
+\bibitem{deepglobe} I. Demir et al., ``DeepGlobe 2018: A challenge to parse the earth through satellite images,'' in \emph{Proc. IEEE/CVF CVPR Workshops}, 2018, pp. 172--181. [Online]. Available: \url{https://openaccess.thecvf.com/content_cvpr_2018_workshops/w4/html/Demir_DeepGlobe_2018_A_CVPR_2018_paper.html}
+\bibitem{unet} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' 2015, arXiv:1505.04597. [Online]. Available: \url{https://arxiv.org/abs/1505.04597}
+\bibitem{resnet} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' 2015, arXiv:1512.03385. [Online]. Available: \url{https://arxiv.org/abs/1512.03385}
+\bibitem{segformer} E. Xie, W. Wang, Z. Yu, A. Anandkumar, J. M. Alvarez, and P. Luo, ``SegFormer: Simple and efficient design for semantic segmentation with transformers,'' in \emph{Advances in Neural Information Processing Systems}, 2021. [Online]. Available: \url{https://arxiv.org/abs/2105.15203}
+\bibitem{spacenet} A. Van Etten, D. Lindenbaum, and T. M. Bacastow, ``SpaceNet: A remote sensing dataset and challenge series,'' 2018, arXiv:1807.01232. Dataset and road metric documentation: \url{https://spacenet.ai/spacenet-roads-dataset/}
+\bibitem{cldice} S. Shit et al., ``clDice---A novel topology-preserving loss function for tubular structure segmentation,'' in \emph{Proc. IEEE/CVF Conference on Computer Vision and Pattern Recognition}, 2021. doi: 10.1109/CVPR46437.2021.01629. [Online]. Available: \url{https://arxiv.org/abs/2003.07311}
+\end{thebibliography}
+\end{document}
