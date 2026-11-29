@@ -40,9 +40,11 @@ interface RoadMapProps {
   activeRoute?: string;
 }
 
-// Bengaluru AOI center
-const MAP_CENTER: [number, number] = [12.955, 77.605];
-const MAP_ZOOM = 13;
+// Used only while the graph request is still pending. Once a graph arrives,
+// RoadMap derives its centre from that graph instead of retaining a city-specific
+// initial view.
+const DEFAULT_MAP_CENTER: [number, number] = [20.5937, 78.9629];
+const DEFAULT_MAP_ZOOM = 5;
 
 function FitNetwork({ data }: { data: GeoJSON.FeatureCollection | null }) {
   const map = useMap();
@@ -86,6 +88,29 @@ export default function RoadMap({
 }: RoadMapProps) {
   const [theme, setTheme] = useState<"dark" | "light" | "satellite" | "bhuvan">("dark");
 
+  const networkView = useMemo(() => {
+    const points = graphGeojson?.features
+      .filter((feature) => feature.geometry?.type === "Point")
+      .map((feature) => feature.geometry.coordinates as number[]) ?? [];
+    if (!points.length) {
+      return { center: DEFAULT_MAP_CENTER, zoom: DEFAULT_MAP_ZOOM, key: "pending-network" };
+    }
+    const lats = points.map((coordinates) => coordinates[1]);
+    const lons = points.map((coordinates) => coordinates[0]);
+    const south = Math.min(...lats);
+    const north = Math.max(...lats);
+    const west = Math.min(...lons);
+    const east = Math.max(...lons);
+    return {
+      center: [(south + north) / 2, (west + east) / 2] as [number, number],
+      zoom: 13,
+      // Leaflet's MapContainer treats initial props as immutable. A graph/AOI
+      // change must therefore create a fresh map rather than retain the prior
+      // city's view while FitNetwork runs.
+      key: `${south.toFixed(5)}:${west.toFixed(5)}:${north.toFixed(5)}:${east.toFixed(5)}`,
+    };
+  }, [graphGeojson]);
+
   const tileUrls = {
     dark: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     light: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -124,8 +149,9 @@ export default function RoadMap({
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <MapContainer
-        center={MAP_CENTER}
-        zoom={MAP_ZOOM}
+        key={networkView.key}
+        center={networkView.center}
+        zoom={networkView.zoom}
         style={{ height: "100%", width: "100%", background: theme === "light" ? "#F3F4F6" : "#0B0F1A" }}
         zoomControl={true}
         preferCanvas={true}
