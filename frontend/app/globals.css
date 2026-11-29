@@ -3,34 +3,48 @@
 @tailwind utilities;
 
 :root {
-  --color-accent:   #00E5B4;
-  --color-danger:   #FF4444;
-  --color-warning:  #FFB400;
-  --color-safe:     #22C55E;
-  --color-surface:  #0B0F1A;
-  --color-surface-100: #111827;
-  --color-surface-200: #1C2333;
-  --color-muted:    #6B7280;
-  --color-border:   rgba(255,255,255,0.08);
+  --color-accent:      #D99B26;
+  --color-verdigris:   #2E9B77;
+  --color-danger:      #D9534F;
+  --color-warning:     #E09F3E;
+  --color-safe:        #2E9B77;
+  --color-surface:     #0F1110;
+  --color-surface-100: #161918;
+  --color-surface-200: #1E2320;
+  --color-ink:         #F3EFE6;
+  --color-muted:       #8F968E;
+  --color-border:      #2A2F2C;
 }
 
-/* Leaflet overrides for dark theme */
-.leaflet-tile-pane { filter: brightness(0.85) saturate(0.9); }
-.leaflet-control-zoom a { background: #1C2333 !important; color: #00E5B4 !important; border-color: rgba(255,255,255,0.1) !important; }
-.leaflet-popup-content-wrapper { background: #1C2333; color: #fff; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; }
-.leaflet-popup-tip { background: #1C2333; }
+/* Leaflet overrides */
+.leaflet-tile-pane { filter: brightness(0.88) saturate(0.85) contrast(1.04); }
+.leaflet-control-zoom a {
+  background: #161918 !important;
+  color: #F3EFE6 !important;
+  border-color: #2A2F2C !important;
+  border-radius: 2px !important;
+}
+.leaflet-control-zoom a:hover {
+  background: #1E2320 !important;
+  color: #D99B26 !important;
+}
+.leaflet-popup-content-wrapper {
+  background: #F3EFE6;
+  color: #161918;
+  border: 1px solid #2A2F2C;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.leaflet-popup-tip { background: #F3EFE6; }
 
 /* Scrollbar */
 ::-webkit-scrollbar       { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+::-webkit-scrollbar-thumb { background: rgba(243, 239, 230, 0.16); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(243, 239, 230, 0.28); }
 
 /* Focus visible */
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-
-/* Grid background */
-.bg-grid { background-image: var(--tw-gradient-from, linear-gradient(rgba(0,229,180,0.03) 1px, transparent 1px)); background-size: 32px 32px; }
 
 @layer utilities {
   .text-accent  { color: var(--color-accent); }
@@ -38,67 +52,41 @@
   .border-accent { border-color: var(--color-accent); }
 }
 
-/* ── Cascade Failure Pulse Animation ────────────────────────────────────── */
+/* Cascade failure pulse */
 @keyframes cascade-pulse {
-  0%   { transform: scale(1);   opacity: 1;    box-shadow: 0 0 0 0 rgba(255, 68, 68, 0.7); }
-  50%  { transform: scale(1.4); opacity: 0.85; box-shadow: 0 0 0 12px rgba(255, 68, 68, 0); }
-  100% { transform: scale(1);   opacity: 1;    box-shadow: 0 0 0 0 rgba(255, 68, 68, 0); }
-}
-
-@keyframes cascade-glow {
-  0%   { box-shadow: 0 0 4px 2px rgba(255, 68, 68, 0.3); }
-  50%  { box-shadow: 0 0 16px 8px rgba(255, 68, 68, 0.7); }
-  100% { box-shadow: 0 0 4px 2px rgba(255, 68, 68, 0.3); }
+  0%   { transform: scale(1);   opacity: 1; }
+  50%  { transform: scale(1.35); opacity: 0.85; }
+  100% { transform: scale(1);   opacity: 1; }
 }
 
 @keyframes newly-stressed-appear {
   0%   { transform: scale(0); opacity: 0; }
-  60%  { transform: scale(1.3); opacity: 1; }
+  60%  { transform: scale(1.25); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
-}
-
-@keyframes evacuation-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(0, 229, 180, 0.6); }
-  70%  { box-shadow: 0 0 0 10px rgba(0, 229, 180, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(0, 229, 180, 0); }
-}
-
-@keyframes isro-scan {
-  0%   { background-position: 0% 0%; }
-  100% { background-position: 100% 100%; }
 }
 
 .cascade-node-pulse {
   animation: cascade-pulse 1.2s ease-in-out infinite;
 }
 
-.cascade-node-glow {
-  animation: cascade-glow 1.5s ease-in-out infinite;
-}
-
 .newly-stressed-node {
   animation: newly-stressed-appear 0.5s ease-out forwards;
 }
 
-.evacuation-route-pulse {
-  animation: evacuation-pulse 2s ease-in-out infinite;
-}
-
-/* Cascade iteration badge */
 .cascade-iteration-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: 2px;
   font-size: 11px;
   font-weight: 700;
-  color: #0B0F1A;
+  color: #0F1110;
   animation: cascade-pulse 1s ease-in-out infinite;
 }
 
-.iteration-0 { background: #FF4444; }
-.iteration-1 { background: #FF8C00; }
-.iteration-2 { background: #FFB400; }
-.iteration-3 { background: #FFD700; }
+.iteration-0 { background: #D9534F; }
+.iteration-1 { background: #D97706; }
+.iteration-2 { background: #D99B26; }
+.iteration-3 { background: #E09F3E; }

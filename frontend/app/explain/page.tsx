@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Upload, Eye, Cpu, Layers, CheckCircle } from "lucide-react";
 import { segmentTile, explainTile, buildGraph } from "@/lib/api";
 import { b64ToDataUrl } from "@/lib/utils";
 
@@ -82,25 +80,25 @@ export default function ExplainPage() {
   };
 
   const VIEWS: { key: keyof Results; label: string; available: boolean }[] = [
-    { key: "original",    label: "Original",    available: !!results.original },
-    { key: "mask",        label: "Road Mask",   available: !!results.mask },
-    { key: "confidence",  label: "Confidence",  available: !!results.confidence },
-    { key: "overlay",     label: "Grad-CAM",    available: !!results.overlay },
+    { key: "original", label: "Original", available: !!results.original },
+    { key: "mask", label: "Road Mask", available: !!results.mask },
+    { key: "confidence", label: "Confidence", available: !!results.confidence },
+    { key: "overlay", label: "Grad-CAM", available: !!results.overlay },
   ];
 
   return (
-    <div className="min-h-screen bg-[#0B0F1A] p-6">
+    <div className="min-h-screen bg-[#0F1110] p-6 md:p-8 text-[#F3EFE6]">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-8 h-8 rounded-lg bg-[#00E5B4]/10 flex items-center justify-center">
-              <Eye className="w-4 h-4 text-[#00E5B4]" />
-            </div>
-            <h1 className="font-display text-2xl font-bold">Segmentation & Explainability</h1>
+        <div className="mb-8 border-b border-[#2A2F2C] pb-6">
+          <div className="font-mono text-xs text-[#D99B26] tracking-[0.2em] uppercase mb-2">
+            04 / Vision Pipeline
           </div>
-          <p className="text-[#6B7280] text-sm">
-            Inspect the trained model’s road mask, then compare it with the image. Its graph is a pixel-space experiment.
+          <h1 className="font-display text-3xl font-medium tracking-tight text-[#F3EFE6]">
+            Segmentation &amp; Explainability
+          </h1>
+          <p className="text-[#8F968E] text-sm mt-1">
+            Inspect the trained model&apos;s road mask, then compare it with the source tile. Graph construction runs in pixel space.
           </p>
         </div>
 
@@ -112,28 +110,55 @@ export default function ExplainPage() {
               onDrop={handleDrop}
               onDragOver={e => e.preventDefault()}
               onClick={() => inputRef.current?.click()}
-              className="bg-[#111827] border-2 border-dashed border-white/10 rounded-xl p-8 text-center cursor-pointer hover:border-[#00E5B4]/30 hover:bg-[#1C2333] transition-all"
+              className="bg-[#161918] border border-dashed border-[#2A2F2C] rounded-sm p-6 text-center cursor-pointer hover:border-[#D99B26] hover:bg-[#1E2320] transition-colors"
             >
-              <input ref={inputRef} type="file" accept="image/*" className="hidden"
-                onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]); }} />
-              <Upload className="w-8 h-8 text-[#00E5B4] mx-auto mb-3" />
-              <p className="text-sm text-white font-medium mb-1">
-                {file ? file.name : "Drop satellite tile here"}
+              <input
+                ref={inputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]); }}
+              />
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 28 28"
+                fill="none"
+                className="mx-auto mb-3 text-[#D99B26]"
+                aria-hidden="true"
+              >
+                <rect x="2" y="2" width="24" height="24" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 2" />
+                <path d="M14 19V9M14 9L10 13M14 9L18 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
+              </svg>
+              <p className="text-sm text-[#F3EFE6] font-medium mb-1 truncate">
+                {file ? file.name : "Drop overhead imagery tile here"}
               </p>
-              <p className="text-xs text-[#6B7280]">PNG, JPEG, or GeoTIFF · RGB · 256–1024px</p>
-              <p className="mt-2 text-xs text-amber-200/80">Use raw imagery for evaluation. Screenshots with map labels or drawn road overlays leak the answer and cannot measure model accuracy.</p>
+              <p className="text-xs font-mono text-[#8F968E]">PNG, JPEG, or GeoTIFF · RGB · 256 to 1024px</p>
+              <div className="mt-4 border border-[#D99B26]/30 bg-[#D99B26]/10 rounded-sm px-3 py-2 text-left text-xs text-[#C7C2B6]">
+                Use raw imagery for evaluation. Screenshots containing map labels or road overlays leak ground truth and cannot measure model accuracy.
+              </div>
             </div>
 
-            <button className="w-full rounded-xl border border-teal-300/40 p-3 text-sm text-teal-200" disabled={stage !== "idle" && stage !== "done"} onClick={async () => {
-              try {
-                const r = await fetch("/road-pilot/tile.png");
-                if (!r.ok) throw new Error("Held-out image unavailable");
-                handleFile(new File([await r.blob()], "Paris-pilot.png", { type: "image/png" }));
-              } catch (e) { setError((e as Error).message); }
-            }}>Use the held-out Paris image</button>
+            <button
+              type="button"
+              className="w-full rounded-sm border border-[#2A2F2C] bg-[#161918] hover:border-[#D99B26] hover:bg-[#1E2320] px-4 py-2.5 text-xs font-mono uppercase tracking-wider text-[#C7C2B6] hover:text-[#F3EFE6] transition-colors disabled:opacity-40"
+              disabled={stage !== "idle" && stage !== "done"}
+              onClick={async () => {
+                try {
+                  const r = await fetch("/road-pilot/tile.png");
+                  if (!r.ok) throw new Error("Held-out image unavailable");
+                  handleFile(new File([await r.blob()], "Paris-pilot.png", { type: "image/png" }));
+                } catch (e) { setError((e as Error).message); }
+              }}
+            >
+              Use the held-out Paris image
+            </button>
+
             {/* Pipeline stages */}
-            <div className="bg-[#111827] border border-white/8 rounded-xl p-5">
-              <h3 className="font-display font-semibold text-sm mb-4">Pipeline Stages</h3>
+            <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5">
+              <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#8F968E] mb-4">
+                Pipeline Stages
+              </div>
               <div className="space-y-3">
                 {STAGES.map((s, i) => {
                   const stageIdx = STAGE_ORDER.indexOf(s.id as Stage);
@@ -141,23 +166,31 @@ export default function ExplainPage() {
                   const isDone = stage === "done" || currentIdx > stageIdx;
                   const isActive = stage === s.id;
                   return (
-                    <div key={s.id} className="flex items-center gap-3">
-                      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 transition-colors ${
-                        isDone ? "bg-[#22C55E]/20 text-[#22C55E]" :
-                        isActive ? "bg-[#00E5B4]/20 text-[#00E5B4]" :
-                        "bg-white/5 text-[#6B7280]"
-                      }`}>
-                        {isDone ? <CheckCircle className="w-3.5 h-3.5" /> :
-                         isActive ? <span className="w-2.5 h-2.5 rounded-full bg-[#00E5B4] animate-pulse" /> :
-                         <span>{i + 1}</span>}
+                    <div key={s.id} className="flex items-start gap-3">
+                      <div
+                        className={`w-6 h-6 rounded-sm border flex items-center justify-center font-mono text-[11px] shrink-0 transition-colors ${
+                          isDone
+                            ? "border-[#2E9B77] bg-[#2E9B77]/15 text-[#4DC49C]"
+                            : isActive
+                            ? "border-[#D99B26] bg-[#D99B26]/15 text-[#D99B26]"
+                            : "border-[#2A2F2C] bg-[#0B0D0C] text-[#8F968E]"
+                        }`}
+                      >
+                        {isDone ? "OK" : `0${i + 1}`}
                       </div>
-                      <div className="flex-1">
-                        <div className={`text-xs font-medium ${isDone ? "text-[#22C55E]" : isActive ? "text-white" : "text-[#6B7280]"}`}>
+                      <div className="flex-1 min-w-0">
+                        <div className={`text-xs font-medium ${isDone ? "text-[#4DC49C]" : isActive ? "text-[#F3EFE6]" : "text-[#C7C2B6]"}`}>
                           {s.label}
                         </div>
-                        <div className="text-xs text-[#6B7280]">{s.desc}</div>
+                        <div className="text-xs text-[#8F968E]">{s.desc}</div>
                       </div>
-                      <s.icon className={`w-3.5 h-3.5 ${isDone ? "text-[#22C55E]" : isActive ? "text-[#00E5B4] animate-spin" : "text-[#6B7280]"}`} />
+                      <span
+                        className={`font-mono text-[10px] uppercase tracking-wider shrink-0 pt-0.5 ${
+                          isDone ? "text-[#4DC49C]" : isActive ? "text-[#D99B26]" : "text-[#8F968E]/60"
+                        }`}
+                      >
+                        {isDone ? "DONE" : isActive ? "RUNNING" : "WAIT"}
+                      </span>
                     </div>
                   );
                 })}
@@ -166,18 +199,20 @@ export default function ExplainPage() {
 
             {/* Metrics */}
             {(results.roadPixelRatio !== undefined || results.connectivityRatio !== undefined) && (
-              <div className="bg-[#111827] border border-white/8 rounded-xl p-5 space-y-3">
-                <h3 className="font-display font-semibold text-sm">Computed Metrics</h3>
+              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5 space-y-3">
+                <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#8F968E]">
+                  Computed Telemetry
+                </div>
                 {results.roadPixelRatio !== undefined && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-[#6B7280]">Road pixel ratio</span>
-                    <span className="font-mono text-white">{(results.roadPixelRatio * 100).toFixed(1)}%</span>
+                  <div className="flex justify-between text-xs border-b border-[#2A2F2C] pb-2">
+                    <span className="text-[#8F968E]">Road pixel ratio</span>
+                    <span className="font-mono text-[#F3EFE6]">{(results.roadPixelRatio * 100).toFixed(1)}%</span>
                   </div>
                 )}
                 {results.connectivityRatio !== undefined && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-[#6B7280]">Connectivity ratio (heal)</span>
-                    <span className="font-mono text-[#22C55E]">{results.connectivityRatio.toFixed(3)}×</span>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-[#8F968E]">Connectivity ratio (heal)</span>
+                    <span className="font-mono text-[#4DC49C]">{results.connectivityRatio.toFixed(3)}x</span>
                   </div>
                 )}
               </div>
@@ -186,76 +221,83 @@ export default function ExplainPage() {
             <button
               onClick={runPipeline}
               disabled={!file || (stage !== "idle" && stage !== "done")}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#00E5B4] text-[#0B0F1A] font-display font-bold rounded-xl hover:bg-[#00B38A] transition-colors disabled:opacity-40"
+              className="w-full px-4 py-3 bg-[#D99B26] text-[#0F1110] font-mono text-xs font-semibold uppercase tracking-wider rounded-sm hover:bg-[#E0A93E] transition-colors disabled:opacity-40"
             >
-              <Cpu className="w-4 h-4" />
-              {stage === "done" ? "Run Again" : stage === "idle" ? "Run Full Pipeline" : "Running…"}
+              {stage === "done" ? "Run Pipeline Again" : stage === "idle" ? "Run Full Pipeline" : "Processing Stage..."}
             </button>
 
             {error && (
-              <div className="bg-[#FF4444]/10 border border-[#FF4444]/20 rounded-xl p-4 text-[#FF4444] text-xs">{error}</div>
+              <div className="bg-[#D9534F]/10 border border-[#D9534F]/40 rounded-sm p-4 text-[#F28B88] text-xs font-mono">
+                {error}
+              </div>
             )}
           </div>
 
           {/* Image viewer */}
           <div className="lg:col-span-3">
-            <div className="bg-[#111827] border border-white/8 rounded-xl overflow-hidden h-full min-h-[520px] flex flex-col">
+            <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm overflow-hidden h-full min-h-[540px] flex flex-col">
               {/* View tabs */}
-              <div className="flex border-b border-white/8 p-2 gap-1">
-                {VIEWS.map(v => (
-                  <button
-                    key={v.key}
-                    disabled={!v.available}
-                    onClick={() => setActiveView(v.key)}
-                    className={`px-3 py-1.5 rounded-md text-xs transition-colors ${
-                      activeView === v.key && v.available
-                        ? "bg-[#00E5B4]/15 text-[#00E5B4]"
-                        : v.available
-                        ? "text-[#6B7280] hover:text-white"
-                        : "text-[#6B7280]/40 cursor-not-allowed"
-                    }`}
-                  >
-                    {v.label}
-                  </button>
-                ))}
+              <div className="flex items-center justify-between border-b border-[#2A2F2C] bg-[#0B0D0C] px-3 py-2 gap-2">
+                <div className="flex items-center gap-1 flex-wrap">
+                  {VIEWS.map(v => (
+                    <button
+                      key={v.key}
+                      disabled={!v.available}
+                      onClick={() => setActiveView(v.key)}
+                      className={`px-3 py-1.5 rounded-sm font-mono text-xs transition-colors border ${
+                        activeView === v.key && v.available
+                          ? "bg-[#1E2320] text-[#D99B26] border-[#D99B26]/50"
+                          : v.available
+                          ? "border-transparent text-[#C7C2B6] hover:text-[#F3EFE6] hover:bg-[#161918]"
+                          : "border-transparent text-[#8F968E]/40 cursor-not-allowed"
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E] hidden sm:inline">
+                  {preview ? activeView.toUpperCase() : "NO TILE LOADED"}
+                </span>
               </div>
 
               {/* Image display */}
-              <div className="flex-1 flex items-center justify-center p-4 bg-[#0B0F1A]">
-                <AnimatePresence mode="wait">
-                  {results[activeView] && typeof results[activeView] === "string" ? (
-                    <motion.img
-                      key={activeView}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      src={results[activeView] as string}
-                      alt={activeView}
-                      className="max-w-full max-h-[440px] object-contain rounded-lg"
-                      style={activeView !== "original" && activeView !== "overlay" ? { imageRendering: "pixelated" } : {}}
-                    />
-                  ) : (
-                    <motion.div key="placeholder" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                      className="text-center text-[#6B7280]">
-                      <Layers className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                      <p className="text-sm">{file ? "Upload an image and run the pipeline" : "Upload a satellite tile to get started"}</p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+              <div className="flex-1 flex items-center justify-center p-6 bg-[#0B0D0C]">
+                {results[activeView] && typeof results[activeView] === "string" ? (
+                  <img
+                    key={activeView}
+                    src={results[activeView] as string}
+                    alt={activeView}
+                    className="max-w-full max-h-[460px] object-contain border border-[#2A2F2C] rounded-sm"
+                    style={activeView !== "original" && activeView !== "overlay" ? { imageRendering: "pixelated" } : {}}
+                  />
+                ) : (
+                  <div className="text-center text-[#8F968E] max-w-xs">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" className="mx-auto mb-3 text-[#2A2F2C]" aria-hidden="true">
+                      <rect x="4" y="4" width="40" height="40" stroke="currentColor" strokeWidth="1.5" />
+                      <line x1="24" y1="12" x2="24" y2="36" stroke="currentColor" strokeWidth="1.2" />
+                      <line x1="12" y1="24" x2="36" y2="24" stroke="currentColor" strokeWidth="1.2" />
+                      <circle cx="24" cy="24" r="6" stroke="currentColor" strokeWidth="1.2" />
+                    </svg>
+                    <p className="text-sm text-[#C7C2B6]">
+                      {file ? "Run the pipeline to inspect masks and Grad-CAM overlays." : "Upload a satellite tile or load the Paris sample tile."}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Legend */}
               {activeView === "overlay" && (
-                <div className="px-4 py-3 border-t border-white/8 flex items-center gap-4 text-xs text-[#6B7280]">
-                  <span className="font-semibold text-white">Grad-CAM:</span>
-                  <div className="flex items-center gap-1">
-                    <div className="w-3 h-3 rounded bg-blue-600" /> Low influence
+                <div className="px-4 py-3 border-t border-[#2A2F2C] bg-[#161918] flex flex-wrap items-center gap-5 text-xs font-mono text-[#8F968E]">
+                  <span className="font-semibold text-[#F3EFE6]">Grad-CAM Saliency:</span>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-3 h-3 rounded-sm bg-blue-600" /> Low influence
                   </div>
-                  <div className="flex items-center gap-1">
-                    <div className="w-3 h-3 rounded bg-green-500" /> Medium
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-3 h-3 rounded-sm bg-green-500" /> Medium
                   </div>
-                  <div className="flex items-center gap-1">
-                    <div className="w-3 h-3 rounded bg-red-500" /> High influence
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-3 h-3 rounded-sm bg-red-500" /> High influence
                   </div>
                 </div>
               )}
@@ -270,8 +312,8 @@ export default function ExplainPage() {
 const STAGE_ORDER: Stage[] = ["idle", "segment", "explain", "build", "heal", "done"];
 
 const STAGES = [
-  { id: "segment", label: "Road Segmentation",       desc: "Trained road model forward pass",    icon: Cpu },
-  { id: "explain", label: "Grad-CAM Explainability",  desc: "Saliency overlay generation",         icon: Eye },
-  { id: "build",   label: "Graph Construction",       desc: "Skeletonize → NetworkX graph",        icon: Layers },
-  { id: "heal",    label: "MST Topological Healing",  desc: "Bridge disconnected components",      icon: CheckCircle },
+  { id: "segment", label: "Road Segmentation",      desc: "Trained road model forward pass" },
+  { id: "explain", label: "Grad-CAM Explainability", desc: "Saliency overlay generation" },
+  { id: "build",   label: "Graph Construction",      desc: "Skeletonize to NetworkX graph" },
+  { id: "heal",    label: "MST Topological Healing", desc: "Bridge disconnected components" },
 ];

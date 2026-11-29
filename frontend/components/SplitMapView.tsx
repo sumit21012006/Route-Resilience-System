@@ -77,12 +77,11 @@ export default function SplitMapView({
         style={{ left: `${Math.max(8, splitPct - 18)}%` }}
       >
         <div
-          className="px-3 py-1 rounded-full text-xs font-bold tracking-wider"
+          className="px-3 py-1 rounded-sm font-mono text-xs font-semibold uppercase tracking-wider"
           style={{
-            background: "rgba(11,15,26,0.85)",
-            border: "1px solid rgba(0,229,180,0.5)",
-            color: "#00E5B4",
-            backdropFilter: "blur(8px)",
+            background: "#161918",
+            border: "1px solid #2E9B77",
+            color: "#4DC49C",
           }}
         >
           {beforeLabel}
@@ -95,12 +94,11 @@ export default function SplitMapView({
         style={{ left: `${Math.min(92, splitPct + 4)}%` }}
       >
         <div
-          className="px-3 py-1 rounded-full text-xs font-bold tracking-wider"
+          className="px-3 py-1 rounded-sm font-mono text-xs font-semibold uppercase tracking-wider"
           style={{
-            background: "rgba(11,15,26,0.85)",
-            border: "1px solid rgba(255,68,68,0.5)",
-            color: "#FF4444",
-            backdropFilter: "blur(8px)",
+            background: "#161918",
+            border: "1px solid #D9534F",
+            color: "#F28B88",
           }}
         >
           {afterLabel}
@@ -112,9 +110,8 @@ export default function SplitMapView({
         className="absolute top-0 bottom-0 z-20"
         style={{
           left: `${splitPct}%`,
-          width: "3px",
-          background: "linear-gradient(180deg, rgba(255,255,255,0.9), rgba(255,255,255,0.4))",
-          boxShadow: "0 0 12px rgba(255,255,255,0.5)",
+          width: "2px",
+          background: "#D99B26",
           cursor: "col-resize",
           transform: "translateX(-50%)",
         }}
@@ -125,20 +122,20 @@ export default function SplitMapView({
         <div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
           style={{
-            width: "36px",
-            height: "36px",
-            borderRadius: "50%",
-            background: "white",
+            width: "32px",
+            height: "32px",
+            borderRadius: "2px",
+            background: "#161918",
+            border: "1.5px solid #D99B26",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            boxShadow: "0 2px 12px rgba(0,0,0,0.4)",
             cursor: "col-resize",
           }}
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M5 3L2 8L5 13" stroke="#374151" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M11 3L14 8L11 13" stroke="#374151" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M5 3L2 8L5 13" stroke="#F3EFE6" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter"/>
+            <path d="M11 3L14 8L11 13" stroke="#F3EFE6" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter"/>
           </svg>
         </div>
       </div>
@@ -147,20 +144,20 @@ export default function SplitMapView({
       <div
         className="absolute inset-0 z-5 pointer-events-none"
         style={{
-          background: `linear-gradient(to right, rgba(0,229,180,0.06) 0%, transparent ${splitPct}%, rgba(255,68,68,0.06) ${splitPct}%, transparent 100%)`,
+          background: `linear-gradient(to right, rgba(46,155,119,0.06) 0%, transparent ${splitPct}%, rgba(217,83,79,0.06) ${splitPct}%, transparent 100%)`,
         }}
       />
 
       {/* ── Instructions tooltip ─────────────────────────────────────── */}
       <div
         className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
-        style={{ opacity: isDragging ? 0 : 0.8, transition: "opacity 0.3s" }}
+        style={{ opacity: isDragging ? 0 : 0.9, transition: "opacity 0.2s" }}
       >
         <div
-          className="px-3 py-1 rounded-full text-xs text-gray-400"
-          style={{ background: "rgba(11,15,26,0.8)", backdropFilter: "blur(4px)" }}
+          className="px-3 py-1 rounded-sm font-mono text-xs text-[#C7C2B6]"
+          style={{ background: "#161918", border: "1px solid #2A2F2C" }}
         >
-          ← Drag to compare →
+          Drag divider to compare
         </div>
       </div>
     </div>

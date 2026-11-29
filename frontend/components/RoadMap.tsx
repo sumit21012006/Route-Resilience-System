@@ -1,24 +1,47 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { MapContainer, TileLayer, CircleMarker, Popup, Marker, useMap, useMapEvents, GeoJSON } from "react-leaflet";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MapContainer, TileLayer, CircleMarker, Popup, Marker, useMap, useMapEvents, GeoJSON, Polyline, Circle } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { centralityColor, findNearestNodeId } from "@/lib/utils";
+import { centralityColor, findNearestNodeId, formatDistance } from "@/lib/utils";
 import type { CriticalityResponse, HospitalAccessibility, RouteResponse, EquityResponse, EmergencyServicesResponse } from "@/lib/api";
 
-// Vibrant categorical color palette for catchment zones
+export type SelectedGraphFeature =
+  | {
+      kind: "node";
+      id: string;
+      lat: number;
+      lon: number;
+      degree: number;
+      properties: Record<string, unknown>;
+      focusNonce?: number;
+    }
+  | {
+      kind: "edge";
+      id: string;
+      source: string;
+      target: string;
+      highway: string;
+      length: number;
+      weight: number;
+      coordinates: [number, number][]; // [lat, lon]
+      clickLatLng?: [number, number];
+      focusNonce?: number;
+    };
+
+// Survey & cartographic categorical palette for catchment zones
 const CATCHMENT_COLORS = [
-  "#00E5B4",  // Teal (Camp 1)
-  "#FFB400",  // Amber (Camp 2)
-  "#FF2D6B",  // Rose (Camp 3)
-  "#A855F7",  // Purple (Camp 4)
-  "#3B82F6",  // Blue (Camp 5)
-  "#F97316",  // Orange (Camp 6)
-  "#10B981",  // Emerald (Camp 7)
-  "#EC4899",  // Pink (Camp 8)
-  "#14B8A6",  // Cyan-teal (Camp 9)
-  "#F59E0B",  // Yellow (Camp 10)
+  "#2E9B77",  // Verdigris Sage (Camp 1)
+  "#D99B26",  // Survey Brass (Camp 2)
+  "#D9534F",  // Signal Terracotta (Camp 3)
+  "#5EA8C8",  // Steel Survey Blue (Camp 4)
+  "#8C7A5B",  // Khaki Ochre (Camp 5)
+  "#4E8A78",  // Mineral Jade (Camp 6)
+  "#B87E28",  // Burnished Copper (Camp 7)
+  "#9E5649",  // Oxide Clay (Camp 8)
+  "#52796F",  // Slate Moss (Camp 9)
+  "#A38B59",  // Warm Travertine (Camp 10)
 ];
 
 interface RoadMapProps {
@@ -38,6 +61,10 @@ interface RoadMapProps {
   reliefCatchment?: Record<string, number>;
   cascadeSteps?: any[];
   activeRoute?: string;
+  showNodes?: boolean;
+  showEdges?: boolean;
+  selectedFeature?: SelectedGraphFeature | null;
+  onSelectFeature?: (feature: SelectedGraphFeature | null) => void;
 }
 
 // Used only while the graph request is still pending. Once a graph arrives,
@@ -45,6 +72,20 @@ interface RoadMapProps {
 // initial view.
 const DEFAULT_MAP_CENTER: [number, number] = [20.5937, 78.9629];
 const DEFAULT_MAP_ZOOM = 5;
+
+// ISRO mode: classify roads by highway type → colour-coded criticality tier
+function getBhuvanRoadStyle(feature: any): L.PathOptions {
+  const hw = feature?.properties?.highway || "";
+  if (["motorway", "motorway_link", "trunk", "trunk_link"].includes(hw))
+    return { color: "#FF2D2D", weight: 3.5, opacity: 1 };       // CRITICAL – red
+  if (["primary", "primary_link"].includes(hw))
+    return { color: "#FF8C00", weight: 2.5, opacity: 1 };        // HIGH – orange
+  if (["secondary", "secondary_link"].includes(hw))
+    return { color: "#FFE600", weight: 2, opacity: 1 };          // MEDIUM – yellow
+  if (["tertiary", "tertiary_link"].includes(hw))
+    return { color: "#2E9B77", weight: 1.5, opacity: 0.9 };      // LOW: sage
+  return { color: "#4DC49C", weight: 1, opacity: 0.5 };          // LOCAL: mineral green
+}
 
 function FitNetwork({ data }: { data: GeoJSON.FeatureCollection | null }) {
   const map = useMap();
@@ -85,13 +126,17 @@ export default function RoadMap({
   cascadeSteps,
   activeRoute = "optimal",
   emergencyServices,
+  showNodes,
+  showEdges = true,
+  selectedFeature,
+  onSelectFeature,
 }: RoadMapProps) {
   const [theme, setTheme] = useState<"dark" | "light" | "satellite" | "bhuvan">("dark");
 
   const networkView = useMemo(() => {
     const points = graphGeojson?.features
-      .filter((feature) => feature.geometry?.type === "Point")
-      .map((feature) => feature.geometry.coordinates as number[]) ?? [];
+      .filter((feature): feature is GeoJSON.Feature<GeoJSON.Point> => feature.geometry?.type === "Point")
+      .map((feature) => feature.geometry.coordinates) ?? [];
     if (!points.length) {
       return { center: DEFAULT_MAP_CENTER, zoom: DEFAULT_MAP_ZOOM, key: "pending-network" };
     }
@@ -121,30 +166,25 @@ export default function RoadMap({
   const attributions = {
     dark: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     light: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    satellite: 'Tiles &copy; Esri &mdash; World Imagery',
+    satellite: 'Tiles &copy; Esri, World Imagery',
     bhuvan: 'Imagery &copy; Esri | Road classes &copy; OpenStreetMap contributors'
-  };
-
-  // ISRO mode: classify roads by highway type → colour-coded criticality tier
-  const getBhuvanRoadStyle = (feature: any) => {
-    const hw = feature?.properties?.highway || "";
-    if (["motorway", "motorway_link", "trunk", "trunk_link"].includes(hw))
-      return { color: "#FF2D2D", weight: 3.5, opacity: 1 };       // CRITICAL – red
-    if (["primary", "primary_link"].includes(hw))
-      return { color: "#FF8C00", weight: 2.5, opacity: 1 };        // HIGH – orange
-    if (["secondary", "secondary_link"].includes(hw))
-      return { color: "#FFE600", weight: 2, opacity: 1 };          // MEDIUM – yellow
-    if (["tertiary", "tertiary_link"].includes(hw))
-      return { color: "#00E5B4", weight: 1.5, opacity: 0.9 };      // LOW – teal
-    return { color: "#00FF7F", weight: 1, opacity: 0.5 };          // LOCAL – green
   };
 
   const roadLines = useMemo(() => graphGeojson
     ? {
-        type: "FeatureCollection",
+        type: "FeatureCollection" as const,
         features: graphGeojson.features.filter((f) => f.geometry.type === "LineString")
       }
     : null, [graphGeojson]);
+
+  const graphNodes = useMemo(() => graphGeojson
+    ? {
+        type: "FeatureCollection" as const,
+        features: graphGeojson.features.filter((f) => f.geometry.type === "Point")
+      }
+    : null, [graphGeojson]);
+
+  const nodesVisible = showNodes ?? (activeLayer === "topology");
 
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
@@ -152,7 +192,7 @@ export default function RoadMap({
         key={networkView.key}
         center={networkView.center}
         zoom={networkView.zoom}
-        style={{ height: "100%", width: "100%", background: theme === "light" ? "#F3F4F6" : "#0B0F1A" }}
+        style={{ height: "100%", width: "100%", background: theme === "light" ? "#EAE6DC" : "#0F1110" }}
         zoomControl={true}
         preferCanvas={true}
       >
@@ -166,43 +206,16 @@ export default function RoadMap({
           maxZoom={19}
         />
 
-        {/* Standard Modes: Dark / Light / Satellite — with optional catchment zone coloring */}
-        {roadLines && theme !== "bhuvan" && (
-          <GeoJSON
-            key={String(roadLines.features.length) + theme + (reliefCatchment ? Object.keys(reliefCatchment).length : 0)}
-            data={roadLines as any}
-            interactive={false}
-            style={(feature) => {
-              if (reliefCatchment && feature?.properties) {
-                // Try to find a catchment assignment for either endpoint of the road segment
-                const srcId = feature.properties.source;
-                const tgtId = feature.properties.target;
-                const clusterIdx = reliefCatchment[srcId] ?? reliefCatchment[tgtId];
-                if (clusterIdx !== undefined) {
-                  const color = CATCHMENT_COLORS[clusterIdx % CATCHMENT_COLORS.length];
-                  return { color, weight: 2.5, opacity: 0.85 };
-                }
-              }
-              return {
-                color: theme === "dark"
-                  ? "rgba(0, 213, 255, 0.35)"
-                  : theme === "light"
-                  ? "rgba(0,0,0,0.15)"
-                  : "rgba(255,255,255,0.35)",
-                weight: theme === "dark" ? 2 : 1.5,
-                opacity: 0.9,
-              };
-            }}
-          />
-        )}
-
-        {/* ISRO Mode: Roads coloured by highway criticality tier */}
-        {roadLines && theme === "bhuvan" && (
-          <GeoJSON
-            key={String(roadLines.features.length) + "bhuvan"}
-            data={roadLines as any}
-            interactive={false}
-            style={(feature) => getBhuvanRoadStyle(feature)}
+        {/* Road segments (edges): clickable on /map, passive backdrop on /simulate */}
+        {roadLines && showEdges && (
+          <GraphEdgesLayer
+            roadLines={roadLines}
+            theme={theme}
+            activeLayer={activeLayer}
+            reliefCatchment={reliefCatchment}
+            getBhuvanRoadStyle={getBhuvanRoadStyle}
+            interactive={!onMapClick && !!onSelectFeature}
+            onSelectFeature={onSelectFeature}
           />
         )}
 
@@ -222,7 +235,7 @@ export default function RoadMap({
         )}
 
         {(activeLayer === "centrality" || activeLayer === "simulate") && centrality && (
-          <CentralityLayer centrality={centrality} />
+          <CentralityLayer centrality={centrality} graphGeojson={graphGeojson} onSelectFeature={onSelectFeature} />
         )}
 
         {activeLayer === "centrality" && centrality && (
@@ -245,83 +258,87 @@ export default function RoadMap({
           <CascadeLayer cascadeSteps={cascadeSteps} graphGeojson={graphGeojson} />
         )}
 
-        {activeLayer === "topology" && graphGeojson && (
-          <TopologyLayer graphGeojson={graphGeojson} />
+        {nodesVisible && graphNodes && (
+          <GraphNodesLayer
+            graphNodes={graphNodes}
+            interactive={!onMapClick}
+            onSelectFeature={onSelectFeature}
+          />
+        )}
+
+        {selectedFeature && graphGeojson && (
+          <SelectedFeatureLayer selectedFeature={selectedFeature} graphGeojson={graphGeojson} />
         )}
 
         {/* Route visualization - RENDERS LAST (ON TOP) */}
         {routeResult && <RouteLayer routeResult={routeResult} activeRoute={activeRoute} />}
 
         {/* Source/Target markers */}
-        {srcNodeId && graphGeojson && <NodeMarker nodeId={srcNodeId} label="S" color="#00E5B4" graphGeojson={graphGeojson} />}
-        {tgtNodeId && graphGeojson && <NodeMarker nodeId={tgtNodeId} label="T" color="#FFB400" graphGeojson={graphGeojson} />}
+        {srcNodeId && graphGeojson && <NodeMarker nodeId={srcNodeId} label="S" color="#2E9B77" graphGeojson={graphGeojson} />}
+        {tgtNodeId && graphGeojson && <NodeMarker nodeId={tgtNodeId} label="T" color="#D99B26" graphGeojson={graphGeojson} />}
       </MapContainer>
 
-      {/* Floating Theme Switcher */}
-      <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 1000 }} className="bg-[#111827]/90 border border-white/10 rounded-md p-1 flex gap-1 shadow-lg backdrop-blur-sm">
+      {/* Theme Switcher */}
+      <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 1000 }} className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-1 flex gap-1 font-mono">
         {(["dark", "light", "satellite"] as const).map((t) => (
           <button
             key={t}
+            type="button"
             onClick={() => setTheme(t)}
-            className={`px-2 py-1 rounded text-[10px] font-semibold uppercase tracking-wider transition-all duration-200 ${
+            className={`px-2 py-1 rounded-sm text-[10px] font-semibold uppercase tracking-wider transition-colors ${
               theme === t
-                ? "bg-[#00E5B4] text-[#0B0F1A] shadow-sm"
-                : "text-gray-400 hover:text-white hover:bg-white/5"
+                ? "bg-[#D99B26] text-[#0F1110]"
+                : "text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#1E2320]"
             }`}
           >
             {t}
           </button>
         ))}
         <button
+          type="button"
           onClick={() => setTheme("bhuvan")}
-          className={`px-2 py-1 rounded text-[10px] font-semibold uppercase tracking-wider transition-all duration-200 ${
+          className={`px-2 py-1 rounded-sm text-[10px] font-semibold uppercase tracking-wider transition-colors ${
             theme === "bhuvan"
-              ? "bg-[#FF9900] text-[#0B0F1A] shadow-sm"
-              : "text-gray-400 hover:text-white hover:bg-white/5"
+              ? "bg-[#D99B26] text-[#0F1110]"
+              : "text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#1E2320]"
           }`}
         >
           Road classes
         </button>
       </div>
 
-      {/* ISRO Mode: Road Criticality Legend */}
-      {theme === 'bhuvan' && (
-        <div style={{
-          position: 'absolute', bottom: '24px', left: '12px', zIndex: 1000,
-          background: 'rgba(11,15,26,0.92)', border: '1px solid rgba(255,153,0,0.5)',
-          borderRadius: '8px', padding: '10px 12px', minWidth: '210px',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.6)'
-        }}>
-          <div style={{ fontSize: '10px', color: '#FF9900', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '8px' }}>
+      {/* Road Class Legend */}
+      {theme === "bhuvan" && (
+        <div
+          style={{ position: "absolute", bottom: "24px", left: "12px", zIndex: 1000, minWidth: "210px" }}
+          className="bg-[#161918] border border-[#D99B26]/50 rounded-sm p-3"
+        >
+          <div className="font-mono text-[10px] text-[#D99B26] font-semibold tracking-wider uppercase mb-2">
             OpenStreetMap road classes
           </div>
           
-          <div style={{ fontSize: '9px', color: '#9CA3AF', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Road Infrastructure (Lines)</div>
+          <div className="font-mono text-[9px] text-[#8F968E] mb-1 uppercase tracking-wider">Road Infrastructure</div>
           {[
-            { color: '#FF2D2D', label: 'Motorway / Expressway', tier: 'CRITICAL' },
-            { color: '#FF8C00', label: 'Primary Artery', tier: 'HIGH' },
-            { color: '#FFE600', label: 'Secondary Road', tier: 'MEDIUM' },
-            { color: '#00E5B4', label: 'Tertiary Road', tier: 'LOW' },
-            { color: '#00FF7F', label: 'Local / Residential', tier: 'MINIMAL' },
+            { color: "#D9534F", label: "Motorway / Expressway", tier: "CRITICAL" },
+            { color: "#D97706", label: "Primary Artery", tier: "HIGH" },
+            { color: "#D99B26", label: "Secondary Road", tier: "MEDIUM" },
+            { color: "#2E9B77", label: "Tertiary Road", tier: "LOW" },
+            { color: "#5EA8C8", label: "Local / Residential", tier: "MINIMAL" },
           ].map(({ color, label, tier }) => (
-            <div key={tier} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <div style={{ width: '24px', height: '3px', background: color, borderRadius: '2px', flexShrink: 0 }} />
-              <span style={{ fontSize: '9px', color: '#D1D5DB' }}>{label}</span>
+            <div key={tier} className="flex items-center gap-2 mb-1">
+              <div style={{ width: "22px", height: "3px", background: color, flexShrink: 0 }} />
+              <span className="text-[10px] text-[#C7C2B6]">{label}</span>
             </div>
           ))}
 
-          <div style={{ fontSize: '9px', color: '#9CA3AF', margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Network Chokepoints (Spots)</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'rgba(255,0,0,0.7)', marginLeft: '6px' }} />
-            <span style={{ fontSize: '9px', color: '#D1D5DB' }}>High Vulnerability Intersections</span>
+          <div className="font-mono text-[9px] text-[#8F968E] mt-2 mb-1 uppercase tracking-wider">Network Chokepoints</div>
+          <div className="flex items-center gap-2 mb-1">
+            <div style={{ width: "9px", height: "9px", borderRadius: "50%", background: "#D9534F", marginLeft: "6px" }} />
+            <span className="text-[10px] text-[#C7C2B6]">High Vulnerability</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'rgba(255,165,0,0.6)', marginLeft: '6px' }} />
-            <span style={{ fontSize: '9px', color: '#D1D5DB' }}>Medium Vulnerability Nodes</span>
-          </div>
-
-          <div style={{ fontSize: '8px', color: '#6B7280', marginTop: '6px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '5px' }}>
-            Lines: OSM Highway | Spots: Betweenness Centrality
+          <div className="flex items-center gap-2">
+            <div style={{ width: "9px", height: "9px", borderRadius: "50%", background: "#D99B26", marginLeft: "6px" }} />
+            <span className="text-[10px] text-[#C7C2B6]">Medium Vulnerability</span>
           </div>
         </div>
       )}
@@ -332,8 +349,29 @@ export default function RoadMap({
 
 // ── Centrality Layer ─────────────────────────────────────────────────────────
 
-function CentralityLayer({ centrality }: { centrality: CriticalityResponse }) {
+function CentralityLayer({
+  centrality,
+  graphGeojson,
+  onSelectFeature,
+}: {
+  centrality: CriticalityResponse;
+  graphGeojson: GeoJSON.FeatureCollection | null;
+  onSelectFeature?: (feature: SelectedGraphFeature | null) => void;
+}) {
   const allScores = centrality.betweenness;
+  const nodeDegrees = useMemo(() => {
+    const map = new Map<string, { degree: number; properties: Record<string, unknown> }>();
+    if (!graphGeojson) return map;
+    for (const f of graphGeojson.features) {
+      if (f.geometry.type === "Point" && f.properties?.id) {
+        map.set(String(f.properties.id), {
+          degree: Number(f.properties.degree ?? 0),
+          properties: f.properties,
+        });
+      }
+    }
+    return map;
+  }, [graphGeojson]);
 
   return (
     <>
@@ -353,6 +391,24 @@ function CentralityLayer({ centrality }: { centrality: CriticalityResponse }) {
               fillOpacity: 0.85,
               weight: score > 0.7 ? 2 : 1,
             }}
+            eventHandlers={
+              onSelectFeature
+                ? {
+                    click: (e) => {
+                      L.DomEvent.stopPropagation(e);
+                      const info = nodeDegrees.get(nodeId);
+                      onSelectFeature({
+                        kind: "node",
+                        id: nodeId,
+                        lat: gk.y,
+                        lon: gk.x,
+                        degree: info?.degree ?? 0,
+                        properties: info?.properties ?? { id: nodeId },
+                      });
+                    },
+                  }
+                : undefined
+            }
           >
             <Popup>
               <div className="text-sm">
@@ -377,7 +433,7 @@ function ArticulationLayer({ centrality, graphGeojson }: { centrality: Criticali
   if (!graphGeojson) return null;
 
   const warningIcon = L.divIcon({
-    html: `<div style="width:12px;height:12px;background:#FF4444;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px rgba(255, 68, 68, 0.6);"></div>`,
+    html: `<div style="width:12px;height:12px;background:#D9534F;border-radius:50%;border:1.5px solid #F3EFE6;"></div>`,
     className: "",
     iconSize: [12, 12],
     iconAnchor: [6, 6],
@@ -399,9 +455,9 @@ function ArticulationLayer({ centrality, graphGeojson }: { centrality: Criticali
         <Marker key={`ap-${n.id}`} position={[n.lat, n.lon]} icon={warningIcon}>
           <Popup>
             <div className="text-sm">
-              <div className="font-semibold text-[#FF4444]">Critical Articulation Point</div>
+              <div className="font-semibold text-[#D9534F]">Critical Articulation Point</div>
               <div>Node: {n.id}</div>
-              <div className="text-xs text-gray-400">Removing this node partitions the network.</div>
+              <div className="text-xs text-[#8F968E]">Removing this node partitions the network.</div>
             </div>
           </Popup>
         </Marker>
@@ -414,10 +470,10 @@ function ArticulationLayer({ centrality, graphGeojson }: { centrality: Criticali
 
 function HospitalLayer({ hospitals }: { hospitals: HospitalAccessibility }) {
   const hospitalIcon = L.divIcon({
-    html: `<div style="width:24px;height:24px;background:#00E5B4;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:bold;color:#0B0F1A;border:2px solid #fff;">H</div>`,
+    html: `<div style="width:22px;height:22px;background:#2E9B77;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;">H</div>`,
     className: "",
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
   });
 
   return (
@@ -440,14 +496,20 @@ function HospitalLayer({ hospitals }: { hospitals: HospitalAccessibility }) {
 
 function EmergencyLayer({ emergencyServices, graphGeojson }: { emergencyServices: EmergencyServicesResponse, graphGeojson: GeoJSON.FeatureCollection | null }) {
   const getIcon = (amenity: string) => {
-    let emoji = "🚨";
-    if (amenity === "fire_station") emoji = "🚒";
-    if (amenity === "police") emoji = "🚓";
+    let code = "E";
+    let bg = "#D99B26";
+    if (amenity === "fire_station") {
+      code = "F";
+      bg = "#D9534F";
+    } else if (amenity === "police") {
+      code = "P";
+      bg = "#5EA8C8";
+    }
     return L.divIcon({
-      html: `<div style="font-size: 24px; filter: drop-shadow(0 0 4px rgba(0,0,0,0.8)); text-align: center;">${emoji}</div>`,
+      html: `<div style="width:22px;height:22px;background:${bg};border-radius:2px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;">${code}</div>`,
       className: "",
-      iconSize: [24, 24],
-      iconAnchor: [12, 12],
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
     });
   };
 
@@ -474,8 +536,6 @@ function EmergencyLayer({ emergencyServices, graphGeojson }: { emergencyServices
 
 // ── Equity Layer ──────────────────────────────────────────────────────────────
 
-import { Circle } from "react-leaflet";
-
 function EquityLayer({ equity }: { equity: EquityResponse }) {
   return (
     <>
@@ -484,11 +544,11 @@ function EquityLayer({ equity }: { equity: EquityResponse }) {
           key={`desert-${i}`}
           center={[d.lat, d.lon]}
           radius={d.radius}
-          pathOptions={{ color: "transparent", fillColor: "#FF4444", fillOpacity: 0.2 }}
+          pathOptions={{ color: "transparent", fillColor: "#D9534F", fillOpacity: 0.2 }}
         >
           <Popup>
-            <div className="text-sm font-semibold text-[#FF4444]">Healthcare Desert</div>
-            <div className="text-xs text-gray-600 mt-1">Nearest facility is {(d.nearest_facility_distance_m / 1000).toFixed(1)}km away.</div>
+            <div className="text-sm font-semibold text-[#D9534F]">Healthcare Desert</div>
+            <div className="text-xs text-[#8F968E] mt-1">Nearest facility is {(d.nearest_facility_distance_m / 1000).toFixed(1)}km away.</div>
           </Popup>
         </Circle>
       ))}
@@ -497,12 +557,12 @@ function EquityLayer({ equity }: { equity: EquityResponse }) {
           key={`cluster-${i}`}
           center={[c.lat, c.lon]}
           radius={800}
-          pathOptions={{ color: "#FFB400", dashArray: "4 4", fillColor: "transparent", weight: 2 }}
+          pathOptions={{ color: "#D99B26", dashArray: "4 4", fillColor: "transparent", weight: 2 }}
         >
           <Popup>
-            <div className="text-sm font-semibold text-[#FFB400]">Vulnerable Population</div>
-            <div className="text-xs text-gray-600 mt-1">Type: {c.type}</div>
-            <div className="text-xs text-gray-600">Population: {c.population}</div>
+            <div className="text-sm font-semibold text-[#D99B26]">Vulnerable Population</div>
+            <div className="text-xs text-[#8F968E] mt-1">Type: {c.type}</div>
+            <div className="text-xs text-[#8F968E]">Population: {c.population}</div>
             <div className="text-xs mt-1 font-semibold">Risk Level: {c.risk_level}</div>
           </Popup>
         </Circle>
@@ -511,46 +571,325 @@ function EquityLayer({ equity }: { equity: EquityResponse }) {
   );
 }
 
-// ── Topology Layer ────────────────────────────────────────────────────────────
+// ── Interactive Graph Nodes & Edges Layers ────────────────────────────────────
 
-import { GeoJSON as LeafletGeoJSON } from "react-leaflet";
+function GraphEdgesLayer({
+  roadLines,
+  theme,
+  activeLayer,
+  reliefCatchment,
+  getBhuvanRoadStyle,
+  interactive,
+  onSelectFeature,
+}: {
+  roadLines: GeoJSON.FeatureCollection;
+  theme: "dark" | "light" | "satellite" | "bhuvan";
+  activeLayer: string;
+  reliefCatchment?: Record<string, number>;
+  getBhuvanRoadStyle: (feature: any) => L.PathOptions;
+  interactive: boolean;
+  onSelectFeature?: (feature: SelectedGraphFeature | null) => void;
+}) {
+  const map = useMap();
+  const selectRef = useRef(onSelectFeature);
+  selectRef.current = onSelectFeature;
 
-function TopologyLayer({ graphGeojson }: { graphGeojson: GeoJSON.FeatureCollection | null }) {
-  if (!graphGeojson) return null;
+  useEffect(() => {
+    const renderer = L.canvas({ padding: 0.5, tolerance: 8 });
+    const isTopology = activeLayer === "topology";
+    const layer = L.geoJSON(roadLines as any, {
+      interactive,
+      style: (feature) => {
+        if (theme === "bhuvan") {
+          return { ...getBhuvanRoadStyle(feature), renderer };
+        }
+        if (reliefCatchment && feature?.properties) {
+          const srcId = feature.properties.source;
+          const tgtId = feature.properties.target;
+          const clusterIdx = reliefCatchment[srcId] ?? reliefCatchment[tgtId];
+          if (clusterIdx !== undefined) {
+            const color = CATCHMENT_COLORS[clusterIdx % CATCHMENT_COLORS.length];
+            return { color, weight: 2.5, opacity: 0.85, renderer };
+          }
+        }
+        if (isTopology) {
+          return {
+            color: theme === "light" ? "#26627D" : theme === "satellite" ? "#7CC2DF" : "#5EA8C8",
+            weight: 2.5,
+            opacity: 0.85,
+            renderer,
+          };
+        }
+        return {
+          color:
+            theme === "dark"
+              ? "rgba(46, 155, 119, 0.48)"
+              : theme === "light"
+              ? "rgba(15, 17, 16, 0.35)"
+              : "rgba(243, 239, 230, 0.45)",
+          weight: theme === "dark" ? 2 : 1.5,
+          opacity: 0.9,
+          renderer,
+        };
+      },
+    });
 
-  // Only render true intersections (degree >= 3) to keep the map clean and impressive
-  const intersectionNodes = {
-    type: "FeatureCollection",
-    features: graphGeojson.features.filter((f) => 
-      f.geometry.type === "Point" && (f.properties?.degree || 0) >= 3
-    )
-  };
+    if (interactive) {
+      layer.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e);
+        const clickedLayer = (e.propagatedFrom || e.sourceTarget) as { feature?: GeoJSON.Feature } | undefined;
+        const feature = clickedLayer?.feature;
+        if (!feature || feature.geometry.type !== "LineString") return;
+        const props = (feature.properties || {}) as Record<string, unknown>;
+        const coords = (feature.geometry.coordinates as number[][]).map(
+          ([lon, lat]) => [lat, lon] as [number, number]
+        );
+        const source = String(props.source ?? "");
+        const target = String(props.target ?? "");
+        selectRef.current?.({
+          kind: "edge",
+          id: `${source}-${target}`,
+          source,
+          target,
+          highway: String(props.highway || "road"),
+          length: Number(props.length ?? 0),
+          weight: Number(props.weight ?? 0),
+          coordinates: coords,
+          clickLatLng: [e.latlng.lat, e.latlng.lng],
+        });
+      });
+    }
+
+    layer.addTo(map);
+    return () => {
+      layer.remove();
+      renderer.remove();
+    };
+  }, [map, roadLines, theme, activeLayer, reliefCatchment, getBhuvanRoadStyle, interactive]);
+
+  return null;
+}
+
+function GraphNodesLayer({
+  graphNodes,
+  interactive,
+  onSelectFeature,
+}: {
+  graphNodes: GeoJSON.FeatureCollection;
+  interactive: boolean;
+  onSelectFeature?: (feature: SelectedGraphFeature | null) => void;
+}) {
+  const map = useMap();
+  const selectRef = useRef(onSelectFeature);
+  selectRef.current = onSelectFeature;
+
+  useEffect(() => {
+    if (!map.getPane("graphNodes")) {
+      const pane = map.createPane("graphNodes");
+      pane.style.zIndex = "450";
+    }
+    const renderer = L.canvas({ pane: "graphNodes", padding: 0.5, tolerance: 7 });
+
+    const layer = L.geoJSON(graphNodes as any, {
+      pane: "graphNodes",
+      interactive,
+      pointToLayer: (feature, latlng) => {
+        const deg = Number(feature.properties?.degree ?? 0);
+        const isIntersection = deg >= 3;
+        return L.circleMarker(latlng, {
+          pane: "graphNodes",
+          renderer,
+          radius: isIntersection ? 4 : 2.8,
+          color: "#0F1110",
+          weight: 1,
+          fillColor: isIntersection ? "#2E9B77" : "#5EA8C8",
+          fillOpacity: isIntersection ? 0.95 : 0.85,
+        });
+      },
+    });
+
+    if (interactive) {
+      layer.on("click", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e);
+        const clickedLayer = (e.propagatedFrom || e.sourceTarget) as { feature?: GeoJSON.Feature } | undefined;
+        const feature = clickedLayer?.feature;
+        if (!feature || feature.geometry.type !== "Point") return;
+        const [lon, lat] = feature.geometry.coordinates as [number, number];
+        const props = (feature.properties || {}) as Record<string, unknown>;
+        selectRef.current?.({
+          kind: "node",
+          id: String(props.id ?? ""),
+          lat,
+          lon,
+          degree: Number(props.degree ?? 0),
+          properties: props,
+        });
+      });
+    }
+
+    layer.addTo(map);
+    return () => {
+      layer.remove();
+      renderer.remove();
+    };
+  }, [map, graphNodes, interactive]);
+
+  return null;
+}
+
+function SelectedFeatureLayer({
+  selectedFeature,
+  graphGeojson,
+}: {
+  selectedFeature: SelectedGraphFeature;
+  graphGeojson: GeoJSON.FeatureCollection;
+}) {
+  const map = useMap();
+  const markerRef = useRef<L.CircleMarker | null>(null);
+
+  const index = useMemo(() => {
+    const nodeCoords = new Map<string, [number, number]>();
+    const incidentEdges = new Map<string, Array<{ source: string; target: string; coordinates: [number, number][] }>>();
+    for (const f of graphGeojson.features) {
+      if (f.geometry.type === "Point" && f.properties?.id) {
+        const [lon, lat] = f.geometry.coordinates as [number, number];
+        nodeCoords.set(String(f.properties.id), [lat, lon]);
+      } else if (f.geometry.type === "LineString" && f.properties) {
+        const source = String(f.properties.source ?? "");
+        const target = String(f.properties.target ?? "");
+        const coordinates = (f.geometry.coordinates as number[][]).map(
+          ([lon, lat]) => [lat, lon] as [number, number]
+        );
+        const edge = { source, target, coordinates };
+        if (source) {
+          const list = incidentEdges.get(source) ?? [];
+          list.push(edge);
+          incidentEdges.set(source, list);
+        }
+        if (target && target !== source) {
+          const list = incidentEdges.get(target) ?? [];
+          list.push(edge);
+          incidentEdges.set(target, list);
+        }
+      }
+    }
+    return { nodeCoords, incidentEdges };
+  }, [graphGeojson]);
+
+  // Center the map only when explicitly focused from the sidebar/inspector
+  useEffect(() => {
+    if (!selectedFeature.focusNonce) return;
+    if (selectedFeature.kind === "node") {
+      map.setView([selectedFeature.lat, selectedFeature.lon], Math.max(map.getZoom(), 16), { animate: true });
+    } else if (selectedFeature.coordinates.length > 0) {
+      const bounds = L.latLngBounds(selectedFeature.coordinates);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [80, 80], maxZoom: 17, animate: true });
+      }
+    }
+  }, [map, selectedFeature]);
+
+  // Auto-open popup when selection changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      markerRef.current?.openPopup();
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [selectedFeature]);
+
+  if (selectedFeature.kind === "node") {
+    const connected = index.incidentEdges.get(selectedFeature.id) ?? [];
+    return (
+      <>
+        {connected.map((edge, idx) => (
+          <Polyline
+            key={`sel-inc-bg-${idx}`}
+            positions={edge.coordinates}
+            pathOptions={{ color: "#0B0D0C", weight: 7, opacity: 0.75 }}
+            interactive={false}
+          />
+        ))}
+        {connected.map((edge, idx) => (
+          <Polyline
+            key={`sel-inc-fg-${idx}`}
+            positions={edge.coordinates}
+            pathOptions={{ color: "#D99B26", weight: 4, opacity: 0.95 }}
+            interactive={false}
+          />
+        ))}
+        <CircleMarker
+          ref={markerRef}
+          center={[selectedFeature.lat, selectedFeature.lon]}
+          radius={8}
+          pathOptions={{ color: "#F3EFE6", fillColor: "#D99B26", fillOpacity: 1, weight: 3 }}
+        >
+          <Popup>
+            <div className="text-xs space-y-1">
+              <div className="font-semibold">Graph Node · {selectedFeature.id}</div>
+              <div>Connections (degree): {selectedFeature.degree}</div>
+              <div>Incident edges shown: {connected.length}</div>
+              <div className="font-mono text-[11px] opacity-80">
+                {selectedFeature.lat.toFixed(5)}, {selectedFeature.lon.toFixed(5)}
+              </div>
+            </div>
+          </Popup>
+        </CircleMarker>
+      </>
+    );
+  }
+
+  const srcCoord = index.nodeCoords.get(selectedFeature.source);
+  const tgtCoord = index.nodeCoords.get(selectedFeature.target);
+  const midIdx = Math.floor(selectedFeature.coordinates.length / 2);
+  const popupPos: [number, number] =
+    selectedFeature.clickLatLng ??
+    selectedFeature.coordinates[midIdx] ??
+    srcCoord ??
+    DEFAULT_MAP_CENTER;
 
   return (
-    <LeafletGeoJSON
-      key="topology-nodes-clickable"
-      data={intersectionNodes as any}
-      pointToLayer={(_, latlng) => {
-        return L.circleMarker(latlng, {
-          radius: 1.5,
-          color: "transparent",
-          fillColor: "#00E5B4",
-          fillOpacity: 0.6,
-          weight: 15,
-        });
-      }}
-      onEachFeature={(feature, layer) => {
-        if (feature.properties) {
-          layer.bindPopup(`
-            <div style="font-family: monospace; font-size: 12px; color: #111827;">
-              <div style="font-weight: bold; color: #00E5B4; background: #111827; padding: 2px 4px; border-radius: 4px; display: inline-block; margin-bottom: 4px;">Major Intersection</div>
-              <div><b>Node ID:</b> ${feature.properties.id}</div>
-              <div><b>Connections:</b> ${feature.properties.degree} roads</div>
+    <>
+      <Polyline
+        positions={selectedFeature.coordinates}
+        pathOptions={{ color: "#0B0D0C", weight: 9, opacity: 0.8 }}
+        interactive={false}
+      />
+      <Polyline
+        positions={selectedFeature.coordinates}
+        pathOptions={{ color: "#D99B26", weight: 5, opacity: 1 }}
+        interactive={false}
+      />
+      {srcCoord && (
+        <CircleMarker
+          center={srcCoord}
+          radius={6}
+          pathOptions={{ color: "#F3EFE6", fillColor: "#2E9B77", fillOpacity: 1, weight: 2 }}
+        />
+      )}
+      {tgtCoord && (
+        <CircleMarker
+          center={tgtCoord}
+          radius={6}
+          pathOptions={{ color: "#F3EFE6", fillColor: "#D9534F", fillOpacity: 1, weight: 2 }}
+        />
+      )}
+      <CircleMarker
+        ref={markerRef}
+        center={popupPos}
+        radius={4}
+        pathOptions={{ color: "#F3EFE6", fillColor: "#D99B26", fillOpacity: 1, weight: 2 }}
+      >
+        <Popup>
+          <div className="text-xs space-y-1">
+            <div className="font-semibold">
+              Road Edge · {selectedFeature.source} → {selectedFeature.target}
             </div>
-          `);
-        }
-      }}
-    />
+            <div>Highway: {selectedFeature.highway || "unclassified"}</div>
+            <div>Length: {formatDistance(selectedFeature.length)}</div>
+          </div>
+        </Popup>
+      </CircleMarker>
+    </>
   );
 }
 
@@ -570,7 +909,7 @@ function SelectedNodesLayer({ selectedNodes, graphGeojson }: { selectedNodes: st
           key={n.id}
           center={[n.lat, n.lon]}
           radius={6}
-          pathOptions={{ color: "#FF4444", fillColor: "#FF4444", fillOpacity: 0.8, weight: 2 }}
+          pathOptions={{ color: "#D9534F", fillColor: "#D9534F", fillOpacity: 0.8, weight: 2 }}
         >
           <Popup>Selected Node: {n.id}</Popup>
         </CircleMarker>
@@ -585,10 +924,10 @@ function NodeMarker({ nodeId, label, color, graphGeojson }: { nodeId: string, la
   const [lon, lat] = f.geometry.coordinates;
 
   const icon = L.divIcon({
-    html: `<div style="width:28px;height:28px;background:${color};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:bold;color:#0B0F1A;border:3px solid #fff;box-shadow:0 4px 6px rgba(0,0,0,0.3);">${label}</div>`,
+    html: `<div style="width:26px;height:26px;background:${color};border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:#0F1110;border:2px solid #F3EFE6;">${label}</div>`,
     className: "",
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
   });
 
   return (
@@ -597,8 +936,6 @@ function NodeMarker({ nodeId, label, color, graphGeojson }: { nodeId: string, la
     </Marker>
   );
 }
-
-import { Polyline } from "react-leaflet";
 
 function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRoute: string }) {
   let activeGeojson = routeResult.rerouted?.path_geojson ?? (routeResult.rerouted ? null : routeResult.baseline?.path_geojson);
@@ -617,22 +954,20 @@ function RouteLayer({ routeResult, activeRoute }: { routeResult: any, activeRout
         <GeoJSON
             key={`baseline-${JSON.stringify(routeResult.baseline.path_geojson)}`}
           data={routeResult.baseline.path_geojson}
-          style={{ color: "#00E5B4", weight: 4, opacity: 0.4 }}
+          style={{ color: "#2E9B77", weight: 4, opacity: 0.45 }}
         />
       )}
       {activeGeojson && (
         <>
-          {/* Thick black outline for high contrast */}
           <GeoJSON
             key={`active-route-bg-${activeRoute}-${JSON.stringify(activeGeojson)}`}
             data={activeGeojson}
-            style={{ color: "#000000", weight: 10, opacity: 0.8 }}
+            style={{ color: "#0B0D0C", weight: 10, opacity: 0.8 }}
           />
-          {/* Bright white dashed inner line */}
           <GeoJSON
             key={`active-route-fg-${activeRoute}-${JSON.stringify(activeGeojson)}`}
             data={activeGeojson}
-            style={{ color: "#FFFFFF", weight: 5, opacity: 1.0, dashArray: "10, 10" }}
+            style={{ color: "#F3EFE6", weight: 5, opacity: 1.0, dashArray: "10, 10" }}
           />
         </>
       )}
@@ -648,7 +983,7 @@ function FloodLayer({ floodNodes, graphGeojson }: { floodNodes: string[], graphG
       filter: feature => feature.geometry.type === "Point" && ids.has(String(feature.properties?.id)),
       interactive: false,
       pointToLayer: (_, point) => L.circleMarker(point, {
-        radius: 3, stroke: false, fillColor: "#0099ff", fillOpacity: 0.75, interactive: false
+        radius: 3, stroke: false, fillColor: "#5EA8C8", fillOpacity: 0.75, interactive: false
       })
     }).addTo(map);
     return () => { layer.remove(); };
@@ -657,20 +992,20 @@ function FloodLayer({ floodNodes, graphGeojson }: { floodNodes: string[], graphG
 }
 
 function ReliefCampLayer({ reliefCamps }: { reliefCamps: Array<{ id: string; lat: number; lng: number }> }) {
-  const campIcon = L.divIcon({
-    html: `<div style="width:24px;height:24px;background:#00E5B4;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;color:#0B0F1A;border:2px solid #fff;">⛺</div>`,
+  const getCampIcon = (idx: number) => L.divIcon({
+    html: `<div style="width:24px;height:20px;background:#2E9B77;border-radius:2px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;">C${idx + 1}</div>`,
     className: "",
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
+    iconSize: [24, 20],
+    iconAnchor: [12, 10],
   });
 
   return (
     <>
       {reliefCamps.map((c, i) => (
-        <Marker key={`camp-${c.id}`} position={[c.lat, c.lng]} icon={campIcon}>
+        <Marker key={`camp-${c.id}`} position={[c.lat, c.lng]} icon={getCampIcon(i)}>
           <Popup>
             <div className="text-sm font-semibold">Relief Camp {i + 1}</div>
-            <div className="text-xs text-gray-400">Candidate junction {c.id}</div>
+            <div className="text-xs text-[#8F968E]">Candidate junction {c.id}</div>
           </Popup>
         </Marker>
       ))}
@@ -710,12 +1045,12 @@ function CascadeLayer({ cascadeSteps, graphGeojson }: { cascadeSteps: any[], gra
   const allNodes = [...ablatedNodes, ...stressedNodes] as { id: string, type: 'ablated' | 'stressed', lat: number, lon: number }[];
 
   const createPulseIcon = (type: 'ablated' | 'stressed') => {
-    const color = type === 'ablated' ? '#FF4444' : '#FFB400';
+    const color = type === 'ablated' ? '#D9534F' : '#D99B26';
     return L.divIcon({
       html: `
         <div style="position: relative; width: 24px; height: 24px;">
           <div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 50%; background: ${color}; opacity: 0.6; animation: cascade-pulse 1.5s infinite;"></div>
-          <div style="position: absolute; top: 25%; left: 25%; width: 50%; height: 50%; border-radius: 50%; background: ${color}; border: 1px solid white;"></div>
+          <div style="position: absolute; top: 25%; left: 25%; width: 50%; height: 50%; border-radius: 50%; background: ${color}; border: 1px solid #F3EFE6;"></div>
         </div>
         <style>
           @keyframes cascade-pulse {
@@ -732,14 +1067,14 @@ function CascadeLayer({ cascadeSteps, graphGeojson }: { cascadeSteps: any[], gra
 
   return (
     <>
-      <div style={{ position: 'absolute', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 1000 }} className="bg-[#111827]/90 border border-white/10 rounded-md px-3 py-1 text-xs text-white shadow-lg backdrop-blur-sm flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-[#FFB400] animate-pulse"></span>
-        <span>Cascade Step: <span className="text-[#FFB400] font-bold">{currentStep.iteration + 1}</span> / {cascadeSteps.length}</span>
+      <div style={{ position: 'absolute', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 1000 }} className="bg-[#161918] border border-[#2A2F2C] rounded-sm px-3 py-1 text-xs font-mono text-[#F3EFE6] flex items-center gap-2">
+        <span className="w-2 h-2 rounded-full bg-[#D99B26] animate-pulse"></span>
+        <span>Cascade Step: <span className="text-[#D99B26] font-bold">{currentStep.iteration + 1}</span> / {cascadeSteps.length}</span>
       </div>
       {allNodes.map(n => (
         <Marker key={`${currentStepIndex}-${n.id}`} position={[n.lat, n.lon]} icon={createPulseIcon(n.type as any)}>
           <Popup>
-            <div className="text-sm text-[#111827]">
+            <div className="text-sm">
               <div className="font-semibold">{n.type === 'ablated' ? 'Ablated Node' : 'Stressed Node'}</div>
               <div>Node: {n.id}</div>
               <div className="text-xs text-gray-500">Cascade Step: {currentStep.iteration + 1}</div>

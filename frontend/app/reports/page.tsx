@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, Download, CheckCircle, Circle } from "lucide-react";
 import { generateReport } from "@/lib/api";
 
 const REPORT_SECTIONS = [
@@ -17,7 +16,7 @@ export default function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const toggleSection = (id: string) => {
-    setSelectedSections(prev => 
+    setSelectedSections(prev =>
       prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]
     );
   };
@@ -27,25 +26,22 @@ export default function ReportsPage() {
       setError("Please select at least one section to include in the report.");
       return;
     }
-    
+
     setLoading(true);
     setError(null);
-    
+
     try {
       const blob = await generateReport("Study area", selectedSections);
-      
-      // Create download link
+
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Road_network_report.pdf`;
+      a.download = "Road_network_report.pdf";
       document.body.appendChild(a);
       a.click();
-      
-      // Cleanup
+
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -54,109 +50,111 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0F1A] p-6">
+    <div className="min-h-screen bg-[#0F1110] p-6 md:p-8 text-[#F3EFE6]">
       <div className="max-w-3xl mx-auto space-y-6">
-        
         {/* Header */}
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-8 h-8 rounded-lg bg-[#00E5B4]/10 flex items-center justify-center">
-              <FileText className="w-4 h-4 text-[#00E5B4]" />
-            </div>
-            <h1 className="font-display text-2xl font-bold">Situation Reports</h1>
+        <div className="border-b border-[#2A2F2C] pb-6">
+          <div className="font-mono text-xs text-[#D99B26] tracking-[0.2em] uppercase mb-2">
+            06 / Dispatch &amp; Export
           </div>
-          <p className="text-[#6B7280] text-sm">
-            Generate and download comprehensive PDF analytics reports.
+          <h1 className="font-display text-3xl font-medium tracking-tight text-[#F3EFE6]">
+            Situation Reports
+          </h1>
+          <p className="text-[#8F968E] text-sm mt-1">
+            Compile and export PDF survey bulletins from current graph telemetry and timeline models.
           </p>
         </div>
 
         {error && (
-          <div className="bg-[#FF4444]/10 border border-[#FF4444]/20 rounded-xl p-4 text-[#FF4444] text-sm">
+          <div className="bg-[#D9534F]/10 border border-[#D9534F]/40 rounded-sm p-4 text-[#F28B88] text-xs font-mono">
             {error}
           </div>
         )}
 
-        <div className="bg-[#111827] border border-white/8 rounded-xl overflow-hidden">
-          <div className="p-6 border-b border-white/8">
-            <h2 className="font-display font-semibold text-lg mb-4">Report Configuration</h2>
-            
+        <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm overflow-hidden">
+          <div className="p-6 border-b border-[#2A2F2C]">
+            <h2 className="font-display text-xl font-medium text-[#F3EFE6] mb-4">Report Configuration</h2>
+
             <div className="space-y-3">
-               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Include Sections</h3>
-               
-               <div className="space-y-2">
-                 {REPORT_SECTIONS.map(section => {
-                   const isSelected = selectedSections.includes(section.id);
-                   return (
-                     <div 
-                       key={section.id} 
-                       onClick={() => toggleSection(section.id)}
-                       className={`flex items-start gap-3 p-4 rounded-lg border cursor-pointer transition-colors ${
-                         isSelected 
-                           ? "bg-[#00E5B4]/5 border-[#00E5B4]/30" 
-                           : "bg-[#0B0F1A] border-white/5 hover:border-white/20"
-                       }`}
-                     >
-                       <div className="mt-0.5">
-                         {isSelected ? (
-                           <CheckCircle className="w-5 h-5 text-[#00E5B4]" />
-                         ) : (
-                           <Circle className="w-5 h-5 text-[#6B7280]" />
-                         )}
-                       </div>
-                       <div>
-                         <div className={`font-medium ${isSelected ? "text-white" : "text-gray-300"}`}>
-                           {section.label}
-                         </div>
-                         <div className="text-sm text-[#6B7280] mt-1">
-                           {section.desc}
-                         </div>
-                       </div>
-                     </div>
-                   );
-                 })}
-               </div>
+              <h3 className="text-xs font-mono uppercase tracking-[0.16em] text-[#8F968E]">
+                Include Sections
+              </h3>
+
+              <div className="space-y-2">
+                {REPORT_SECTIONS.map((section, idx) => {
+                  const isSelected = selectedSections.includes(section.id);
+                  return (
+                    <button
+                      type="button"
+                      key={section.id}
+                      onClick={() => toggleSection(section.id)}
+                      className={`w-full text-left flex items-start gap-3 p-4 rounded-sm border transition-colors ${
+                        isSelected
+                          ? "bg-[#1E2320] border-[#D99B26]/60"
+                          : "bg-[#0B0D0C] border-[#2A2F2C] hover:border-[#8F968E]/60"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 font-mono text-[10px] ${
+                          isSelected
+                            ? "border-[#D99B26] bg-[#D99B26] text-[#0F1110]"
+                            : "border-[#8F968E]/50 bg-[#0F1110] text-transparent"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        X
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`font-medium text-sm ${isSelected ? "text-[#F3EFE6]" : "text-[#C7C2B6]"}`}>
+                            {section.label}
+                          </span>
+                          <span className="font-mono text-[11px] text-[#8F968E]">SEC-0{idx + 1}</span>
+                        </div>
+                        <div className="text-xs text-[#8F968E] mt-1">{section.desc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Removed Features (As per requirement 4: Future Scope) */}
+            {/* Future Scope */}
             <div className="mt-8 space-y-3">
-               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Future Scope (Disabled)</h3>
-               
-               <div className="flex items-start gap-3 p-4 rounded-lg border border-red-500/20 bg-red-500/5 opacity-60">
-                 <div className="mt-0.5 flex items-center justify-center w-5 h-5 rounded-full border border-red-500">
-                   <div className="w-3 h-0.5 bg-red-500" style={{ transform: "rotate(45deg)" }} />
-                 </div>
-                 <div>
-                   <div className="font-medium text-red-400 line-through">
-                     Multi-City Benchmarking
-                   </div>
-                   <div className="text-sm text-[#6B7280] mt-1">
-                     Disabled as per hackathon scope changes.
-                   </div>
-                 </div>
-               </div>
+              <h3 className="text-xs font-mono uppercase tracking-[0.16em] text-[#8F968E]">
+                Future Scope (Disabled)
+              </h3>
+
+              <div className="flex items-start gap-3 p-4 rounded-sm border border-[#D9534F]/25 bg-[#D9534F]/5 opacity-70">
+                <div className="mt-0.5 w-4 h-4 rounded-sm border border-[#D9534F]/60 flex items-center justify-center font-mono text-[10px] text-[#F28B88] shrink-0">
+                  -
+                </div>
+                <div>
+                  <div className="font-medium text-sm text-[#F28B88] line-through">
+                    Multi-City Benchmarking
+                  </div>
+                  <div className="text-xs text-[#8F968E] mt-1">
+                    Deferred outside the single-city road network scope.
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="p-6 bg-[#161F33] flex justify-between items-center">
-            <div className="text-sm text-[#6B7280]">
-               Target AOI: <span className="text-white font-mono">Loaded road network</span>
+          <div className="p-6 bg-[#0B0D0C] flex flex-wrap justify-between items-center gap-4">
+            <div className="text-xs text-[#8F968E] font-mono">
+              Target AOI: <span className="text-[#F3EFE6]">Loaded road network</span>
             </div>
-            
+
             <button
               onClick={handleDownload}
               disabled={loading || selectedSections.length === 0}
-              className="flex items-center gap-2 px-6 py-2.5 bg-[#00E5B4] text-[#0B0F1A] font-semibold rounded-lg hover:bg-[#00B38A] transition-colors disabled:opacity-50"
+              className="px-6 py-2.5 bg-[#D99B26] text-[#0F1110] font-mono text-xs font-semibold uppercase tracking-wider rounded-sm hover:bg-[#E0A93E] transition-colors disabled:opacity-50"
             >
-              {loading ? (
-                <div className="w-4 h-4 border-2 border-[#0B0F1A]/30 border-t-[#0B0F1A] rounded-full animate-spin" />
-              ) : (
-                <Download className="w-4 h-4" />
-              )}
               {loading ? "Generating PDF..." : "Generate Report"}
             </button>
           </div>
         </div>
-
       </div>
     </div>
   );
