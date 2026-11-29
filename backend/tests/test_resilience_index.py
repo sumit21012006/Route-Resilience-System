@@ -85,8 +85,8 @@ def test_ablation_severity_ranking_is_stable_across_finite_penalties(graph_name,
     ranking of INTERVENTIONS. Until the audit this test was named
     `test_intervention_ranking_is_invariant_across_finite_penalties` and its
     docstring called the ablation sets "candidate interventions". It was cited in
-    README.md and CLAIMS.md as evidence that "intervention rankings are invariant
-    across finite RI penalties". That citation was wrong twice over: the test
+    project documentation as evidence that "intervention rankings are invariant
+    across finite RI penalties". That statement was wrong twice over: the test
     never ranked interventions, and the claim itself is FALSE -- experiment A7
     ranks 20 candidate EDGE ADDITIONS and finds the ranking identical in 0 of 8
     cases (experiments/results/a7_ri_penalty.json).
@@ -120,7 +120,7 @@ def test_ablation_severity_ranking_is_stable_across_finite_penalties(graph_name,
 @pytest.mark.parametrize("graph_name", ["grid", "chokepoint"])
 def test_intervention_ranking_is_not_invariant_across_finite_penalties(graph_name, request):
     """
-    The claim README.md and CLAIMS.md used to make -- "intervention rankings are
+    The withdrawn project claim -- "intervention rankings are
     invariant across finite RI penalties" -- is FALSE, and this test pins the
     refutation so it cannot be silently reinstated.
 

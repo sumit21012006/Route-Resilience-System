@@ -13,12 +13,16 @@ import torch.nn.functional as F
 from PIL import Image
 
 from app.ml.model import build_model, ModelUnavailable
+from app.ml.tiling import tiled_probability
 
 logger = logging.getLogger(__name__)
 
 TILE_SIZE = int(os.getenv("TILE_SIZE", 512))
 CHECKPOINT = os.getenv("MODEL_CHECKPOINT", "data/checkpoints/best_model.pth")
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+INFERENCE_OVERLAP = float(os.getenv("INFERENCE_OVERLAP", "0.5"))
+INFERENCE_BATCH_SIZE = int(os.getenv("INFERENCE_BATCH_SIZE", "4"))
+INFERENCE_FLIP_TTA = os.getenv("INFERENCE_FLIP_TTA", "false").lower() in {"true", "1", "yes"}
 
 # ImageNet normalization
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -32,10 +36,13 @@ def _get_model():
         raise ModelUnavailable(f"Trained road checkpoint missing: {CHECKPOINT}. Train the model or configure MODEL_CHECKPOINT.")
     try:
         state = torch.load(CHECKPOINT, map_location="cpu", weights_only=True)
+        variant = state.get("variant", os.getenv("MODEL_VARIANT", "unet"))
         model = build_model(
-            variant=state.get("variant", os.getenv("MODEL_VARIANT", "unet")),
+            variant=variant,
             encoder=state.get("encoder", os.getenv("MODEL_ENCODER", "resnet50")),
-            weights=None,
+            # SegFormer intentionally refuses random backbone construction.
+            # Its pretrained structure is loaded, then replaced by this checkpoint.
+            weights="imagenet" if variant == "segformer" else None,
         )
         model.load_state_dict(state.get("model_state_dict", state))
         model.tile_size = state.get("tile_size", TILE_SIZE)
@@ -85,14 +92,14 @@ def run_inference(image_np: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     Returns:
         (binary_mask, confidence_map) as numpy arrays at input resolution.
     """
-    h, w = image_np.shape[:2]
     model = _get_model()
-    tensor = preprocess(image_np, model.tile_size)
-
-    with torch.no_grad():
-        logits = model(tensor)  # (1, 1, TILE_SIZE, TILE_SIZE)
-
-    return postprocess(logits, (h, w), model.threshold)
+    arr = (image_np.astype(np.float32) / 255.0 - MEAN) / STD
+    tensor = torch.from_numpy(arr.transpose(2, 0, 1))
+    probability = tiled_probability(
+        model, tensor, model.tile_size, INFERENCE_OVERLAP,
+        INFERENCE_BATCH_SIZE, INFERENCE_FLIP_TTA,
+    ).squeeze(0).numpy()
+    return (probability > model.threshold).astype(np.uint8), probability
 
 
 def fuse_predictions(probability_maps: List[np.ndarray], weights: Optional[List[float]] = None) -> Tuple[np.ndarray, np.ndarray]:

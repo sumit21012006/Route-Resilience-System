@@ -6,9 +6,10 @@ import dynamic from "next/dynamic";
 import { Zap, RotateCcw, Navigation, Waves, Car, LayoutGrid } from "lucide-react";
 import {
   ablateNodes, runCascade, computeRoute, runScenarios, simulateFlood, getReliefCamps,
-  getTrafficImpact, getGraphGeoJSON, getHospitalAccessibility, DataUnavailableError,
+  getTrafficImpact, getTrafficDataStatus, uploadTrafficData, getGraphGeoJSON,
+  getHospitalAccessibility, DataUnavailableError,
 } from "@/lib/api";
-import type { AblationResponse, CascadeStep, MultiScenarioResponse, TrafficImpactResponse } from "@/lib/api";
+import type { AblationResponse, CascadeStep, MultiScenarioResponse, TrafficDataStatus, TrafficImpactResponse } from "@/lib/api";
 import { ProvenanceBadge, DataUnavailablePanel } from "@/components/ProvenanceBadge";
 import { findNearestNodeId, formatDistance, formatDuration } from "@/lib/utils";
 
@@ -29,6 +30,11 @@ export default function SimulatePage() {
   const [waterDepth, setWaterDepth] = useState<number | undefined>(undefined);
   const [depthBounds, setDepthBounds] = useState<{ min: number; max: number } | null>(null);
   const [trafficImpact, setTrafficImpact] = useState<TrafficImpactResponse | null>(null);
+  const [trafficData, setTrafficData] = useState<TrafficDataStatus | null>(null);
+  const [trafficFile, setTrafficFile] = useState<File | null>(null);
+  const [trafficSource, setTrafficSource] = useState("");
+  const [trafficYear, setTrafficYear] = useState(new Date().getFullYear());
+  const [trafficLicense, setTrafficLicense] = useState("");
   const [graphGeojson, setGraphGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
   const [facilities, setFacilities] = useState<Awaited<ReturnType<typeof getHospitalAccessibility>>["hospitals"] | null>(null);
   const [facilityName, setFacilityName] = useState("");
@@ -43,6 +49,11 @@ export default function SimulatePage() {
   useEffect(() => {
     getGraphGeoJSON().then(setGraphGeojson).catch(e => setError(e.message));
   }, []);
+
+  useEffect(() => {
+    if (tab !== "traffic") return;
+    getTrafficDataStatus().then(setTrafficData).catch(e => setError(e.message));
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== "flood") return;
@@ -170,6 +181,24 @@ export default function SimulatePage() {
     finally { setLoading(false); }
   };
 
+  const handleTrafficUpload = async () => {
+    if (!trafficFile || !trafficSource.trim()) {
+      setError("Choose an OD CSV and enter its published source or survey description.");
+      return;
+    }
+    setLoading(true); setError(null); setUnavailable(null);
+    try {
+      const status = await uploadTrafficData(trafficFile, trafficSource, trafficYear, trafficLicense);
+      setTrafficData(status);
+      setTrafficImpact(null);
+      setTrafficFile(null);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const reset = () => { setFacilityName(""); setWaterDepth(undefined); setDepthBounds(null); setTab("route"); setAblation(null); setCascade(null); setRoute(null); setScenarios(null); setFlood(null); setRelief(null); setTrafficImpact(null); setError(null); setSelectedNodes([]); setSrcNode(""); setTgtNode(""); };
 
   const handleMapClick = (nodeId: string) => {
@@ -229,7 +258,7 @@ export default function SimulatePage() {
               </h2>
 
               {/* Cascade Depth Slider */}
-              <div className="mb-4">
+              {tab === "ablate" && <div className="mb-4">
                 <label className="text-xs text-[#6B7280] mb-2 block">Max Cascade Iterations (Depth)</label>
                 <div className="flex items-center gap-3">
                   <input
@@ -239,7 +268,7 @@ export default function SimulatePage() {
                   />
                   <span className="font-mono text-white w-6 text-center">{cascadeDepth}</span>
                 </div>
-              </div>
+              </div>}
 
               {/* Manual node IDs */}
               <div className="mb-4">
@@ -253,6 +282,44 @@ export default function SimulatePage() {
               </div>
 
             </div>
+            )}
+
+            {tab === "traffic" && (
+              <div className="bg-[#111827] border border-white/8 rounded-xl p-5 space-y-3">
+                <h2 className="font-display font-semibold text-sm uppercase tracking-widest text-[#6B7280]">OD survey data</h2>
+                {trafficData?.available ? (
+                  <div className="rounded-lg border border-[#00E5B4]/25 bg-[#00E5B4]/5 p-3 text-xs space-y-1">
+                    <p className="font-semibold text-[#00E5B4]">Validated survey installed</p>
+                    <p>{trafficData.total_daily_trips?.toLocaleString()} daily trips across {trafficData.positive_od_pairs?.toLocaleString()} positive OD pairs.</p>
+                    <p className="text-slate-400">{trafficData.source ?? "Source metadata missing"}{trafficData.survey_year ? ` · ${trafficData.survey_year}` : ""}</p>
+                    {trafficData.checksum_matches_metadata === false && <p className="text-[#FFB400]">The CSV checksum no longer matches its import metadata.</p>}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-300">Import a measured household-travel or transport-study OD matrix. The model will not generate substitute commuter demand.</p>
+                )}
+
+                <label className="block text-xs text-slate-300">CSV file
+                  <input type="file" accept=".csv,text/csv" disabled={loading} onChange={e => setTrafficFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs text-slate-400" />
+                </label>
+                <label className="block text-xs text-slate-300">Published source or survey description
+                  <input value={trafficSource} onChange={e => setTrafficSource(e.target.value)} placeholder="e.g. Household Travel Survey 2025" className="mt-1 w-full rounded bg-[#0B0F1A] border border-white/10 px-3 py-2 text-xs" />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-slate-300">Survey year
+                    <input type="number" min={1900} max={new Date().getFullYear() + 1} value={trafficYear} onChange={e => setTrafficYear(Number(e.target.value))} className="mt-1 w-full rounded bg-[#0B0F1A] border border-white/10 px-3 py-2 text-xs" />
+                  </label>
+                  <label className="text-xs text-slate-300">Licence (optional)
+                    <input value={trafficLicense} onChange={e => setTrafficLicense(e.target.value)} placeholder="Open data / research" className="mt-1 w-full rounded bg-[#0B0F1A] border border-white/10 px-3 py-2 text-xs" />
+                  </label>
+                </div>
+                <p className="text-[10px] text-slate-500">Required columns: origin_lat, origin_lon, dest_lat, dest_lon, daily_trips. Coordinates use WGS84 decimal degrees.</p>
+                <a
+                  download="od_matrix_template.csv"
+                  href={"data:text/csv;charset=utf-8," + encodeURIComponent("origin_zone,dest_zone,origin_lat,origin_lon,dest_lat,dest_lon,daily_trips\n")}
+                  className="block text-xs text-teal-300 hover:underline"
+                >Download CSV template</a>
+                <button type="button" disabled={loading || !trafficFile || !trafficSource.trim()} onClick={handleTrafficUpload} className="w-full rounded border border-[#00E5B4]/40 px-3 py-2 text-xs text-[#00E5B4] disabled:opacity-40">Validate and install survey</button>
+              </div>
             )}
 
             {/* Route inputs (only on route tab) */}
@@ -357,7 +424,7 @@ export default function SimulatePage() {
                   if (tab === "traffic") return handleTrafficImpact();
                   return handleScenarios();
                 }}
-                disabled={loading || !graphGeojson || (tab === "route" && (!srcNode || !tgtNode || srcNode === tgtNode))}
+                disabled={loading || !graphGeojson || (tab === "route" && (!srcNode || !tgtNode || srcNode === tgtNode)) || (tab === "traffic" && !trafficData?.available)}
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#00E5B4] text-[#0B0F1A] font-display font-bold rounded-xl hover:bg-[#00B38A] transition-colors disabled:opacity-50"
               >
                 {loading ? <span className="w-4 h-4 border-2 border-[#0B0F1A]/30 border-t-[#0B0F1A] rounded-full animate-spin" />

@@ -32,7 +32,7 @@ TWO ASYMMETRIES BETWEEN I1 AND I3 THAT THE RESULTS TURN ON
        comps[i+1] -- a STAR centred on the giant component. Measured over a
        120-scenario replay: 24.1% of I1's edges never touch the giant component;
        100% of I3's do. Under a partial budget an I1 edge can merge two minor
-       fragments and restore far fewer OD pairs. See POSTMORTEM_H2.md §1.6.
+       fragments and restore far fewer OD pairs.
 
 NOTE ON NEW-EDGE SPEED
     Added edges are given 50 kph while every generated edge is 30 kph, so an added

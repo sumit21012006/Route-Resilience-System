@@ -28,6 +28,7 @@ notebooks/.ipynb_checkpoints/
 # Node
 node_modules/
 frontend/.next/
+frontend/.next*/
 frontend/.next.stale/
 frontend/out/
 
@@ -37,6 +38,7 @@ frontend/out/
 Thumbs.db
 .idea/
 .codegraph/
+.firecrawl/
 
 # Docker
 *.tar
@@ -59,7 +61,10 @@ backend/cache/*
 !backend/cache/befdaed17dcd4b1967a71e322ded5946f4da89e1.json
 *.png
 !frontend/public/road-pilot/*.png
+!docs/figures/*.png
+docs/*.pdf
 *.tif
+Pune map.jpg
 scratch.py
 test_request.py
 

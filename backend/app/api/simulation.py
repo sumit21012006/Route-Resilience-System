@@ -5,12 +5,13 @@ POST /simulate/ablate   → remove nodes, compute Resilience Index
 POST /simulate/cascade  → iterative cascading failure
 POST /route             → shortest path, baseline vs. post-ablation
 """
+import json
 import logging
 import math
 import networkx as nx
 from typing import List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -28,7 +29,11 @@ from app.graph_pipeline.graph_build import graph_to_geojson
 from app.simulation.topography import initialize_elevations, flood_ablate, get_elevation_bounds, DEMUnavailable
 from app.simulation.routing import compute_relief_camps
 from app.simulation.equity_resilience import compute_equity_metrics
-from app.simulation.traffic_impact import compute_traffic_impact
+from app.simulation.traffic_impact import (
+    compute_traffic_impact,
+    install_od_matrix,
+    traffic_data_status as get_traffic_data_status,
+)
 from app.simulation.temporal_degradation import run_degradation_forecast
 from app.provenance import (
     Provenance, MEASURED, DERIVED, SYNTHETIC, UNAVAILABLE,
@@ -940,11 +945,49 @@ def get_equity_metrics(req: EquityMetricsRequest):
 class TrafficImpactRequest(BaseModel):
     ablated_node_ids: List[str] = []
 
+
+MAX_OD_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+@router.get("/traffic-data")
+def traffic_data_status():
+    """Return OD survey availability, validation counts, and import provenance."""
+    try:
+        return get_traffic_data_status()
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=503, detail=f"Installed OD matrix is invalid: {exc}") from exc
+
+
+@router.post("/traffic-data")
+async def upload_traffic_data(
+    file: UploadFile = File(...),
+    source: str = Form(...),
+    survey_year: int = Form(...),
+    license_name: str = Form(""),
+):
+    """Validate and install a measured origin-destination survey CSV."""
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Traffic data must be a CSV file.")
+    content = await file.read(MAX_OD_UPLOAD_BYTES + 1)
+    if len(content) > MAX_OD_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="OD matrix exceeds the 10 MB upload limit.")
+    try:
+        install_od_matrix(
+            content,
+            source=source,
+            survey_year=survey_year,
+            license_name=license_name,
+            original_filename=file.filename or "od_matrix.csv",
+        )
+        return get_traffic_data_status()
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post("/traffic-impact")
 def get_traffic_impact(req: TrafficImpactRequest):
     """
-    Translates a set of ablated nodes into human-readable economic and
-    commuter impact metrics using the OD matrix and wage data.
+    Route measured daily OD demand before and after selected junction closures.
     """
     G = GraphStore.get_healed() or GraphStore.get_osm_fallback()
     if G is None:

@@ -1,84 +1,130 @@
-# Route Resilience
+# Route Resilience System
 
-Route Resilience is a course project for testing how a journey changes when mapped roads close. The dashboard shows the source graph and a held-out example from the road extraction experiment. The paper handoff includes methods, evidence, limitations and a phased implementation plan. [Research handoff](RESEARCH.md)
+Route Resilience System is a course project for analysing how an urban road network responds to disruption. It combines an OpenStreetMap-based Bengaluru simulation with an experimental satellite-image road-segmentation workflow.
 
-## Try the two workflows
+## Features
 
-1. Open **Simulate**, select two points on the road network or choose a named hospital or clinic as the destination, then calculate a baseline route. Open **Road closures**, click a junction along the route and apply the closure. Return to **Emergency Route** and compare the same endpoints. For a terrain scenario, open **Flood Sim**, choose a relative water depth above the area's lowest sampled terrain, then repeat the route comparison. Blue junctions have sampled terrain at or below the resulting level surface.
-2. Open **Explain**, choose **Use the held-out Paris image** and run the pipeline. Compare the predicted road mask with the reference shown on Overview. The model is a small trained U-Net pilot. Its low held-out recall makes human review essential. The pixel-space graph stays separate from the OpenStreetMap network.
+- Interactive road-network map with graph source and provenance details.
+- Shortest-path and alternative-route comparison after selected junction closures.
+- Critical-junction analysis using approximate betweenness centrality.
+- Cascading-closure scenario based on centrality after each graph perturbation.
+- Relative-depth terrain exposure scenario when a DEM is installed.
+- Facility accessibility and equity analysis when the required source data are installed.
+- Satellite-image road segmentation with a pretrained SegFormer MIT-B2 checkpoint.
+- Resolution-preserving sliding-window inference with Gaussian blending, configurable overlap, batch size, and optional flip TTA.
+- Image-mask explanation view, skeleton graph construction, and bounded topology healing. This experimental image graph is separate from the Bengaluru OSM graph.
 
-## Change study area
+## Project structure
 
-Set `AOI_SOUTH`, `AOI_WEST`, `AOI_NORTH` and `AOI_EAST` in `backend/.env`, then restart the API. The default Bengaluru graph uses the existing local cache. Other bounds select a separate road cache and require Overpass on first load. Supply a DEM covering the new area for flood screening. Read the active bounds and graph fingerprint on Overview or at `/graph/source`.
+| Location | Purpose |
+|---|---|
+| `backend/` | FastAPI API, simulations, graph pipeline, ML pipeline, tests |
+| `frontend/` | Next.js dashboard |
+| `notebooks/route_resilience_native_training_colab.ipynb` | Colab GPU notebook for native-resolution SegFormer training |
+| `backend/data/` | Local datasets, checkpoints, and optional simulation artifacts; excluded from Git |
+| `docs/Route_Resilience_IEEE_Report.tex` | IEEE-format project report source |
 
-## Quick Start
+## Run locally on Windows
 
-### Dependencies are split by what you actually need
-
-| File | Contents | Enables |
-|---|---|---|
-| `requirements-core.txt` | graph, simulation, API, reports. **No PyTorch.** | everything except `/simulate/flood*` and `/segment/*` |
-| `requirements-raster.txt` | core + `rasterio`, `scikit-image` | `/simulate/flood*`, GeoTIFF upload |
-| `requirements-ml.txt` | + PyTorch, transformers, etc. (~2.5 GB) | `/segment/*` when `ENABLE_ML=true` |
-
-The segmentation router is **off by default** (`ENABLE_ML=false`). The resilience
-engine imports and serves all 19 `/simulate` and 7 `/graph` endpoints with the
-entire ML and raster stack absent.
+Open two PowerShell terminals from the repository root.
 
 ### Backend
 
-```bash
+```powershell
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-core.txt
-
-cp .env.example .env          # set GROQ_API_KEY for the copilot
-
-# Build the OSM graph. A Bengaluru Overpass response is ALREADY COMMITTED under
-# backend/cache/, and OSMnx reads ./cache by default, so this works OFFLINE and
-# produces a connected 13,486-node / 19,117-edge graph. Other AOIs need network.
-# Without any graph, /graph/source returns 503 — nothing is synthesised.
-python scripts/download_data.py
-
-uvicorn app.main:app --reload --port 8000
-curl localhost:8000/graph/source     # record this fingerprint with any result
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements-ml.txt
+Copy-Item .env.example .env
+python -m uvicorn app.main:app --reload --port 8000
 ```
+
+Open `http://127.0.0.1:8000/docs` to inspect the API. The first Bengaluru graph load uses the included OSM cache if it is available; another city requires network access to OpenStreetMap/Overpass.
 
 ### Frontend
 
-```bash
+```powershell
 cd frontend
-npm ci
-npm run dev                    # http://localhost:3000
+npm install
+npm run dev
 ```
 
-### Docker
+Open `http://localhost:3000`.
 
-```bash
-cp backend/.env.example .env   # set GROQ_API_KEY
-docker compose up --build
+## Environment configuration
+
+Create `backend/.env` from `backend/.env.example`. The important settings are:
+
+```dotenv
+# Bengaluru study area
+AOI_SOUTH=12.9200
+AOI_WEST=77.5700
+AOI_NORTH=12.9900
+AOI_EAST=77.6400
+
+# Experimental road-mask model
+ENABLE_ML=true
+MODEL_VARIANT=segformer
+MODEL_ENCODER=mit-b2
+MODEL_CHECKPOINT=data/experiments/road_ablation/checkpoints/stratified_segformer_mit_b2.pth
+TILE_SIZE=256
+INFERENCE_OVERLAP=0.5
+INFERENCE_BATCH_SIZE=4
+INFERENCE_FLIP_TTA=false
 ```
 
-Notes:
-* `NEXT_PUBLIC_API_BASE` is **inlined at build time**. Override it as a build
-  arg, not a runtime environment variable, and point it at the URL the browser
-  reaches (the published host port), not the compose service name.
-* `backend/data/` is mounted from the host. Data artifacts are never baked into
-  the image; see [`backend/data/README.md`](backend/data/README.md).
-* Enable segmentation with
-  `BACKEND_REQUIREMENTS=requirements-ml.txt ENABLE_ML=true docker compose up --build`.
+The checkpoint is local and deliberately excluded from Git. If it is absent, image segmentation reports that the model is unavailable while OSM-based graph tools continue to work. Keep `INFERENCE_FLIP_TTA=false` for normal website use; it increases inference time and is intended for evaluation.
 
-### Tests
+### Change city
 
-```bash
-cd backend && python -m pytest tests/ -q
-STRICT_GRAPH_CACHE=true python -m pytest tests/ -q    # reproducibility mode
+Update the four `AOI_*` values together, restart the backend, and reload the page. The new bounding box creates a different OSM graph and invalidates graph metrics cached for Bengaluru. Flood analysis also requires a DEM covering the new area.
+
+## Optional simulation data
+
+Several features return an explicit data-unavailable result until their source files are installed:
+
+| Feature | Required local artifact |
+|---|---|
+| Flood exposure | `backend/data/rasters/dem.tif` |
+| Traffic impact | `backend/data/census/od_matrix.csv` |
+| Road-condition forecast | `backend/data/infrastructure/road_conditions.csv` |
+| Accessibility/equity | population and facility data described by the API response |
+
+See [`backend/data/README.md`](backend/data/README.md) for expected schemas and provenance rules.
+
+## Share the training notebook
+
+Commit and push this repository, then send your teammate the GitHub repository URL. They can download the notebook directly from `notebooks/route_resilience_native_training_colab.ipynb` or open it in Colab.
+
+The notebook itself is small; the dataset and checkpoints are not. To run it, your teammate needs access to the same Drive folder structure used by the notebook:
+
+```text
+MyDrive/RouteResilience/
+  repo/route_resilience_colab_source.zip
+  data/spacenet_roads/native_archive_parts/
+  checkpoints_protected/checkpoint_parts/
+  results/
 ```
 
-## Data and research records
+Share that `RouteResilience` Drive folder with them, or ask them to create the same structure using their own authorised SpaceNet data and checkpoint. The notebook validates archive parts and the protected checkpoint hash before training.
 
-The feature inventory and implementation gates are in the [research handoff](RESEARCH.md). Setup instructions for optional geospatial datasets are in the [data guide](backend/data/README.md). The two [synthetic intervention](experiments/POSTMORTEM_H2.md) and [sampling sensitivity](experiments/POSTMORTEM_A5.md) records describe earlier experiments. The [historical claim audit](CLAIMS.md) and [research closure](RESEARCH_CLOSURE.md) remain available for interpreting those results.
+## Training and interruption behaviour
 
-The API advertises its installed routes and request schemas at `/docs`. Verify live road restrictions, speeds, water levels and facility status independently before using any result outside a course demonstration.
+The current trainer saves the **best validation checkpoint**: model weights, architecture metadata, selected threshold, and validation metrics. It does not save optimizer state, scheduler state, or random-generator state. Therefore an interrupted run cannot continue exactly from its last epoch. You can use the saved best checkpoint for inference, but restarting training currently begins from epoch 1.
 
-For a meaningful retraining run, increase the geographically separate sample before changing the architecture, for example `--train-tiles 160 --val-tiles 40 --test-tiles 40`. The trainer weights sparse road pixels and selects its probability threshold on validation imagery; leave the test city untouched. For local deployment, label raw, georeferenced imagery in the target region and keep screenshots with road overlays out of training and evaluation.
+For long runs, use the Colab notebook because it writes the best checkpoint directly to Drive after each validation improvement. Do not overwrite the deployed checkpoint until a completed validation and test comparison supports replacement.
+
+## Test and build checks
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest tests -q
+
+cd ..\frontend
+npm run build
+```
+
+## Scope
+
+The Bengaluru workflow is a scenario-analysis tool built on mapped roads. The satellite workflow is an experimental road detector trained on a limited SpaceNet subset. Outputs from uploaded imagery should be reviewed before being used to change a geographic road graph or make planning decisions.
