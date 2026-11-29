@@ -67,7 +67,7 @@ AOI_EAST=77.6400
 ENABLE_ML=true
 MODEL_VARIANT=segformer
 MODEL_ENCODER=mit-b2
-MODEL_CHECKPOINT=data/experiments/road_ablation/checkpoints/stratified_segformer_mit_b2.pth
+MODEL_CHECKPOINT=data/checkpoints_protected/stratified_segformer_mit_b2.pth
 TILE_SIZE=256
 INFERENCE_OVERLAP=0.5
 INFERENCE_BATCH_SIZE=4
@@ -107,7 +107,7 @@ MyDrive/RouteResilience/
   results/
 ```
 
-Share that `RouteResilience` Drive folder with them, or ask them to create the same structure using their own authorised SpaceNet data and checkpoint. The notebook validates archive parts and the protected checkpoint hash before training.
+Share that `RouteResilience` Drive folder with them, or ask them to create the same structure using their own authorised SpaceNet data and checkpoint. The notebook validates archive parts and the protected checkpoint hash before training. For website deployment only, they need the reassembled `stratified_segformer_mit_b2.pth` checkpoint, not the 2.7 GB native training archive.
 
 ## Training and interruption behaviour
 

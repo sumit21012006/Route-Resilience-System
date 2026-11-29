@@ -1,6 +1,10 @@
-# Local data artifacts
+# Runtime data artifacts
 
-Large data and trained weights are intentionally excluded from Git. Endpoints that require a missing artifact return an explicit unavailable response; they do not invent substitute values.
+The small, default runtime bundle is versioned with this repository so a fresh
+clone can demonstrate the Bengaluru road map, emergency-service layers and
+terrain-based flood exposure without an external Overpass request. Large
+training datasets and learned weights remain outside Git; see the project
+README for their shared Drive location.
 
 | Artifact | Path | Used by |
 |---|---|---|
@@ -8,8 +12,32 @@ Large data and trained weights are intentionally excluded from Git. Endpoints th
 | OD matrix | `census/od_matrix.csv` | Traffic-impact simulation |
 | Road conditions | `infrastructure/road_conditions.csv` | Road-condition forecasting |
 | WorldPop/census data | `infrastructure/worldpop_bengaluru.csv` | Accessibility/equity analysis |
-| Road-segmentation checkpoint | `experiments/road_ablation/checkpoints/stratified_segformer_mit_b2.pth` | Explain/image segmentation |
+| Road-segmentation checkpoint | `checkpoints_protected/stratified_segformer_mit_b2.pth` | Explain/image segmentation |
 | Native SpaceNet crops | `spacenet_roads/native/` | Native-resolution training |
+
+## Bundled Bengaluru and Pune artifacts
+
+The following files are included in the repository for repeatable local
+demonstrations. They are snapshots, not live operational feeds.
+
+| Files | Coverage | Source and attribution | Purpose |
+|---|---|---|---|
+| `rasters/dem.tif` | 12--13°N, 77--78°E | SRTM-derived 1-arc-second elevation tile; public-domain US government elevation data | Terrain sampling for the Bengaluru flood simulation |
+| `graphs/osm_fallback.gpickle`, `graphs/osm_fallback_criticality.pickle` | Bengaluru AOI: 12.92, 77.57, 12.99, 77.64 | OpenStreetMap contributors, ODbL | Default road network and precomputed criticality cache |
+| `cache/facilities_*.json` | Same Bengaluru AOI | OpenStreetMap contributors, obtained through Overpass API, ODbL | Hospital/clinic, fire-station and police layers when Overpass is unavailable |
+| `graphs/osm_pune.gpickle` | Pune AOI: 18.485, 73.815, 18.545, 73.885 | OpenStreetMap contributors, ODbL | Optional saved graph for the Pune study area |
+
+The graph snapshots record their AOI and download timestamp internally. If you
+change the study area, rebuild the graph and refresh the amenity cache; do not
+treat the bundled Bengaluru facilities as valid for another city. Credit
+OpenStreetMap contributors whenever maps or derived outputs are published.
+
+## Deliberately not bundled
+
+`census/od_matrix.csv`, `infrastructure/road_conditions.csv` and
+`infrastructure/worldpop_bengaluru.csv` are not present on this machine.
+Consequently, traffic-impact, road-condition and population-based analyses
+continue to report data unavailable rather than producing made-up estimates.
 
 ## Input formats
 
