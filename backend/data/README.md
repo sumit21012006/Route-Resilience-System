@@ -39,6 +39,14 @@ OpenStreetMap contributors whenever maps or derived outputs are published.
 Consequently, traffic-impact, road-condition and population-based analyses
 continue to report data unavailable rather than producing made-up estimates.
 
+### Synthetic OD demonstration only
+
+`scripts/generate_synthetic_od.py` can create `od_matrix_bengaluru_synthetic.csv`
+and `od_matrix_pune_synthetic.csv` from the matching cached OSM graph. They use
+a deterministic gravity-style distance-decay model and a fixed small-AOI demo
+total. They contain **no observed travel survey data**. They are disabled unless
+`ALLOW_SYNTHETIC_OD=true` is set, and the API marks outputs as `synthetic`.
+
 ## Input formats
 
 `census/od_matrix.csv`

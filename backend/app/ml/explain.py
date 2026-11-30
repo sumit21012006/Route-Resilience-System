@@ -10,7 +10,8 @@ import torch
 import torch.nn.functional as F
 import cv2
 
-from app.ml.inference import _get_model, preprocess, DEVICE
+from app.ml.inference import _get_model, MEAN, STD, INFERENCE_OVERLAP
+from app.ml.tiling import _reflect_indices, tiled_layout
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class GradCAM:
     def _save_gradient(self, module, grad_input, grad_output):
         self.gradients = grad_output[0].detach()
 
-    def generate(self, input_tensor: torch.Tensor) -> np.ndarray:
+    def generate(self, input_tensor: torch.Tensor, threshold: float) -> np.ndarray:
         """
         Generate a Grad-CAM heatmap for the given input.
 
@@ -58,8 +59,14 @@ class GradCAM:
         self.model.zero_grad()
         output = self.model(input_tensor)   # (1, 1, H, W)
 
-        # For binary segmentation: backprop through mean predicted road probability
-        road_score = torch.sigmoid(output).mean()
+        # Explain only pixels that the same tile classifies as road.  The old
+        # global mean made a large water body look important even when it was
+        # not present in the final thresholded road mask.
+        probability = torch.sigmoid(output)
+        selected = probability >= threshold
+        if not selected.any():
+            return np.zeros(tuple(input_tensor.shape[-2:]), dtype=np.float32)
+        road_score = probability[selected].mean()
         road_score.backward()
 
         if self.activations is None or self.gradients is None:
@@ -69,7 +76,9 @@ class GradCAM:
         # Global average pool gradients over spatial dims → channel weights
         weights = self.gradients.mean(dim=(2, 3), keepdim=True)  # (1, C, 1, 1)
         cam = (weights * self.activations).sum(dim=1, keepdim=True)  # (1, 1, H, W)
-        cam = F.relu(cam).squeeze().cpu().numpy()
+        cam = F.relu(cam)
+        cam = F.interpolate(cam, size=input_tensor.shape[-2:], mode="bilinear", align_corners=False)
+        cam = cam.squeeze().cpu().numpy()
 
         # Normalize to [0, 1]
         cam_min, cam_max = cam.min(), cam.max()
@@ -85,6 +94,42 @@ class GradCAM:
             h.remove()
 
 
+def tiled_gradcam(model: torch.nn.Module, image_np: np.ndarray, overlap: float = INFERENCE_OVERLAP) -> np.ndarray:
+    """Stitch Grad-CAM maps from the exact reflected windows used for masking.
+
+    This is intentionally sequential: gradients are retained for one tile at a
+    time, keeping GPU memory bounded even for a full city screenshot.
+    """
+    arr = (image_np.astype(np.float32) / 255.0 - MEAN) / STD
+    image = torch.from_numpy(arr.transpose(2, 0, 1)).cpu()
+    height, width = image.shape[-2:]
+    tile_size = int(model.tile_size)
+    stride, halo, padded_h, padded_w, weight = tiled_layout(height, width, tile_size, overlap)
+    total = torch.zeros((padded_h, padded_w), dtype=torch.float32)
+    weights = torch.zeros_like(total)
+    try:
+        device = next(model.parameters()).device
+    except StopIteration:
+        device = torch.device("cpu")
+
+    cam_gen = GradCAM(model)
+    try:
+        for y in range(0, padded_h - tile_size + 1, stride):
+            rows = _reflect_indices(y - halo, tile_size, height)
+            for x in range(0, padded_w - tile_size + 1, stride):
+                columns = _reflect_indices(x - halo, tile_size, width)
+                tile = image[:, rows[:, None], columns[None, :]].unsqueeze(0).to(device)
+                cam = torch.from_numpy(cam_gen.generate(tile, float(model.threshold)))
+                total[y:y + tile_size, x:x + tile_size] += cam * weight
+                weights[y:y + tile_size, x:x + tile_size] += weight
+    finally:
+        cam_gen.remove_hooks()
+    stitched = total[halo:halo + height, halo:halo + width] / weights[halo:halo + height, halo:halo + width]
+    stitched = stitched.numpy()
+    minimum, maximum = float(stitched.min()), float(stitched.max())
+    return ((stitched - minimum) / (maximum - minimum)).astype(np.float32) if maximum > minimum else np.zeros_like(stitched)
+
+
 def generate_gradcam(model_image_np: np.ndarray, visual_image_np: np.ndarray, target_class: int = 1) -> np.ndarray:
     """
     Generate a Grad-CAM overlay for the given RGB tile.
@@ -96,18 +141,7 @@ def generate_gradcam(model_image_np: np.ndarray, visual_image_np: np.ndarray, ta
     model = _get_model()
     model.eval()
 
-    input_tensor = preprocess(model_image_np, model.tile_size)
-    input_tensor.requires_grad_(True)
-
-    cam_gen = GradCAM(model)
-
-    try:
-        cam = cam_gen.generate(input_tensor)
-    finally:
-        cam_gen.remove_hooks()
-
-    # Resize CAM to original image dimensions
-    cam_resized = cv2.resize(cam, (w, h), interpolation=cv2.INTER_LINEAR)
+    cam_resized = tiled_gradcam(model, model_image_np)
 
     # Apply jet colormap
     heatmap = cv2.applyColorMap((cam_resized * 255).astype(np.uint8), cv2.COLORMAP_JET)

@@ -32,6 +32,7 @@ from app.simulation.equity_resilience import compute_equity_metrics
 from app.simulation.traffic_impact import (
     compute_traffic_impact,
     install_od_matrix,
+    resolve_od_input,
     traffic_data_status as get_traffic_data_status,
 )
 from app.simulation.temporal_degradation import run_degradation_forecast
@@ -996,7 +997,13 @@ def get_traffic_impact(req: TrafficImpactRequest):
     # The economic figures are a chain of fixed coefficients applied to one
     # node's normalised betweenness. Without a measured OD matrix they describe
     # no real commuter population, so no number is returned.
-    prov = measured("od_matrix_csv")
+    od_path, od_kind, od_detail = resolve_od_input()
+    if od_kind == SYNTHETIC:
+        prov = Provenance(status=SYNTHETIC)
+        prov.add_input("synthetic_od_matrix", SYNTHETIC, od_detail)
+        prov.note("Synthetic OD flows are for demonstration only and must not support operational decisions.")
+    else:
+        prov = measured("od_matrix_csv")
     prov.inputs.append(graph_input(G))
     prov.require_available("/simulate/traffic-impact")
 
@@ -1005,7 +1012,7 @@ def get_traffic_impact(req: TrafficImpactRequest):
         raise HTTPException(status_code=400, detail="Unknown closure junction in the selected graph.")
     ablated = [node_map[nid] for nid in req.ablated_node_ids]
     try:
-        result = compute_traffic_impact(G, ablated)
+        result = compute_traffic_impact(G, ablated, path=od_path)
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=503, detail=f"Cannot use the OD matrix: {exc}") from exc
     for a_ in result.get("model_assumptions", []):

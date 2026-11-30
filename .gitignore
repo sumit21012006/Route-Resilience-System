@@ -73,6 +73,13 @@ test_request.py
 # config (package.json, tsconfig.json, any fixture), so it is scoped instead.
 backend/data/**/*.json
 
+# Small, reproducible classroom OD fixtures. Their metadata and API provenance
+# label them synthetic; measured or private census inputs remain ignored.
+!backend/data/census/od_matrix_bengaluru_synthetic.csv
+!backend/data/census/od_matrix_bengaluru_synthetic.metadata.json
+!backend/data/census/od_matrix_pune_synthetic.csv
+!backend/data/census/od_matrix_pune_synthetic.metadata.json
+
 # Excluded presentations / local files
 route_resillence_ppt.pdf
 

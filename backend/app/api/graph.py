@@ -178,16 +178,12 @@ def graph_criticality(top_n: Optional[int] = 20, k: Optional[int] = 50):
 
     # For massive graphs (like the fallback), use a much smaller k to prevent timeouts
     n = G.number_of_nodes()
-    effective_k = min(k, 5) if n > 5000 else k
+    effective_k = min(max(k or 200, 200), n)
 
     _p = Provenance(status=MEASURED)
     _p.inputs.append(graph_input(G))
     _p.assume(f"betweenness/edge-betweenness sampled with k={effective_k} pivots "
-              f"(requested k={k}); above 5000 nodes k is capped at 5 for latency, "
-              f"which materially widens the approximation error")
-    if n > 5000 and k > 5:
-        _p.note(f"k was reduced from {k} to {effective_k} because the graph has "
-                f"{n} nodes. Rankings from a 5-pivot sample are indicative only.")
+              f"(requested k={k}); at least 200 pivots are used where available")
 
     # 1. Betweenness
     betweenness = compute_betweenness(G, k=effective_k)

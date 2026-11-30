@@ -19,6 +19,11 @@ AOI_SOUTH = float(os.getenv("AOI_SOUTH", 12.92))
 AOI_WEST  = float(os.getenv("AOI_WEST",  77.57))
 AOI_NORTH = float(os.getenv("AOI_NORTH", 12.99))
 AOI_EAST  = float(os.getenv("AOI_EAST",  77.64))
+STUDY_AREA = os.getenv("STUDY_AREA", "custom").strip().lower()
+if STUDY_AREA == "pune":
+    AOI_SOUTH, AOI_WEST, AOI_NORTH, AOI_EAST = 18.485, 73.815, 18.545, 73.885
+elif STUDY_AREA == "bengaluru":
+    AOI_SOUTH, AOI_WEST, AOI_NORTH, AOI_EAST = 12.92, 77.57, 12.99, 77.64
 # Per-node buffer radius in metres for OSMnx intersection consolidation (12m merges nodes within ~24m).
 OSM_CONSOLIDATION_TOLERANCE_M = float(os.getenv("OSM_CONSOLIDATION_TOLERANCE_M", 12.0))
 
@@ -472,6 +477,8 @@ async def _load_osm_graph() -> nx.Graph:
         raise ValueError("Invalid AOI bounds")
     filename = "osm_fallback.gpickle" if bbox == (12.92, 77.57, 12.99, 77.64) else "osm_" + "_".join(map(str, bbox)) + ".gpickle"
     cache_path = os.path.join(backend_dir, "data", "graphs", filename)
+    if STUDY_AREA == "pune":
+        cache_path = os.path.join(backend_dir, "data", "graphs", "osm_pune.gpickle")
     os.makedirs(os.path.dirname(cache_path), exist_ok=True)
     ox.settings.use_cache = True
     ox.settings.cache_folder = os.path.join(backend_dir, "cache")

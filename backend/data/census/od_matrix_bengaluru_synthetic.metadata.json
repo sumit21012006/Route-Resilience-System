@@ -1,0 +1,20 @@
+{
+  "data_kind": "synthetic",
+  "city": "bengaluru",
+  "row_count": 1260,
+  "total_daily_trips": 360014,
+  "sha256": "699834cf4e18572839bf171a713358a0e006b0f8a0b8f0c3fce35317226c77e4",
+  "source": "Deterministic gravity-model demonstration demand generated from the cached OSM drive graph.",
+  "limitations": [
+    "Not a household, mobile-phone, BBMP, BMTC, or census OD survey.",
+    "No observed population, jobs, mode choice, time-of-day, or calibration is used.",
+    "Use only to demonstrate relative disruption mechanics; do not report as real traffic impact."
+  ],
+  "method": {
+    "zone_grid": 6,
+    "distance_decay_km": 7.5,
+    "target_daily_trips": 360000,
+    "minimum_pair_trips": 5,
+    "seed": "deterministic"
+  }
+}

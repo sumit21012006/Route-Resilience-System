@@ -51,6 +51,8 @@ def _load_verified_cache(G, metric: str):
     """
     disk_cache = _load_osm_fallback_criticality_cache()
     if metric not in disk_cache:
+        if disk_cache and strict_cache_mode():
+            verify_cache_fingerprint(disk_cache, G, CRITICALITY_CACHE_PATH, strict=True)
         return None
     try:
         usable = verify_cache_fingerprint(
@@ -113,7 +115,7 @@ def compute_betweenness(G: nx.Graph, k: Optional[int] = DEFAULT_K) -> Dict[int, 
         return {}
 
     if G.graph.get("is_osm_fallback"):
-        cached = _load_verified_cache(G, "betweenness")
+        cached = _load_verified_cache(G, f"betweenness_k{min(k or DEFAULT_K, n)}_seed42_v2")
         if cached is not None:
             return cached
 
@@ -160,7 +162,7 @@ def compute_betweenness(G: nx.Graph, k: Optional[int] = DEFAULT_K) -> Dict[int, 
     _centrality_cache[G][cache_key] = all_centrality
 
     if G.graph.get("is_osm_fallback"):
-        _store_verified_cache(G, "betweenness", all_centrality)
+        _store_verified_cache(G, f"betweenness_k{effective_k}_seed42_v2", all_centrality)
 
     return all_centrality
 
@@ -271,7 +273,7 @@ def compute_edge_betweenness(G: nx.Graph, k: Optional[int] = DEFAULT_K) -> Dict[
         return _centrality_cache[G][cache_key]
 
     if G.graph.get("is_osm_fallback"):
-        cached = _load_verified_cache(G, "edge_betweenness")
+        cached = _load_verified_cache(G, f"edge_betweenness_k{effective_k}_seed42_v2")
         if cached is not None:
             return cached
         
@@ -292,7 +294,7 @@ def compute_edge_betweenness(G: nx.Graph, k: Optional[int] = DEFAULT_K) -> Dict[
     _centrality_cache[G][cache_key] = centrality
 
     if G.graph.get("is_osm_fallback"):
-        _store_verified_cache(G, "edge_betweenness", centrality)
+        _store_verified_cache(G, f"edge_betweenness_k{effective_k}_seed42_v2", centrality)
 
     return centrality
 

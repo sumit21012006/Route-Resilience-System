@@ -13,11 +13,32 @@ import tempfile
 import networkx as nx
 
 from app.provenance import data_path
+from app.provenance import MEASURED, SYNTHETIC
 
 
 REQUIRED_FIELDS = ("origin_lat", "origin_lon", "dest_lat", "dest_lon", "daily_trips")
 DEFAULT_OD_PATH = Path(data_path("census", "od_matrix.csv"))
 DEFAULT_METADATA_PATH = DEFAULT_OD_PATH.with_name("od_matrix.metadata.json")
+
+
+def _synthetic_od_path():
+    """City-specific demonstration demand; never silently substitutes a survey."""
+    city = os.getenv("STUDY_AREA", "bengaluru").strip().lower()
+    city = "bengaluru" if city in {"bangalore", "bengaluru"} else city
+    return Path(data_path("census", f"od_matrix_{city}_synthetic.csv"))
+
+
+def resolve_od_input():
+    """Choose a measured upload, or an explicitly enabled synthetic demo file."""
+    if DEFAULT_OD_PATH.exists():
+        return DEFAULT_OD_PATH, MEASURED, "uploaded or bundled OD matrix"
+    enabled = os.getenv("ALLOW_SYNTHETIC_OD", "false").lower() in {"1", "true", "yes"}
+    candidate = _synthetic_od_path()
+    if enabled and candidate.exists():
+        return candidate, SYNTHETIC, (
+            "synthetic gravity-model demonstration demand; not a household, BBMP, or BMTC survey"
+        )
+    return None, None, ""
 
 
 def parse_od_matrix(path):
@@ -132,10 +153,17 @@ def install_od_matrix(
                 temporary.unlink(missing_ok=True)
 
 
-def traffic_data_status(path=DEFAULT_OD_PATH, metadata_path=DEFAULT_METADATA_PATH):
+def traffic_data_status(path=None, metadata_path=None):
     """Describe the installed OD survey without inventing data when it is absent."""
+    if path is None:
+        path, kind, detail = resolve_od_input()
+        if path is None:
+            return {"available": False, "path": str(DEFAULT_OD_PATH), "metadata_present": False,
+                    "synthetic_opt_in": "Set ALLOW_SYNTHETIC_OD=true after generating a city demo file."}
+    else:
+        kind, detail = MEASURED, "uploaded or bundled OD matrix"
     path = Path(path)
-    metadata_path = Path(metadata_path)
+    metadata_path = Path(metadata_path) if metadata_path else path.with_name(path.stem + ".metadata.json")
     if not path.exists():
         return {"available": False, "path": str(path), "metadata_present": metadata_path.exists()}
 
@@ -149,6 +177,8 @@ def traffic_data_status(path=DEFAULT_OD_PATH, metadata_path=DEFAULT_METADATA_PAT
     return {
         "available": True,
         "path": str(path),
+        "data_kind": kind,
+        "data_notice": detail,
         **summary,
         **metadata,
         "sha256": actual_sha256,

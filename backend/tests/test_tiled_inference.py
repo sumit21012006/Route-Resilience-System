@@ -4,6 +4,7 @@ import torch
 
 from app.ml.tiling import tiled_probability
 from app.ml import inference
+from app.ml.explain import tiled_gradcam
 
 
 class Pointwise(torch.nn.Module):
@@ -43,3 +44,22 @@ def test_web_path_keeps_resolution_and_checkpoint_threshold(monkeypatch):
     assert mask.shape == probability.shape == (23, 41)
     assert mask.dtype == np.uint8
     np.testing.assert_array_equal(mask, probability > model.threshold)
+
+
+def test_tiled_gradcam_keeps_full_resolution_and_is_deterministic():
+    class Explainable(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.head = torch.nn.Conv2d(3, 1, 1, bias=False)
+            torch.nn.init.constant_(self.head.weight, 1.0)
+            self.tile_size, self.threshold = 16, 0.5
+
+        def forward(self, batch):
+            return self.head(batch)
+
+    image = np.full((23, 41, 3), 220, dtype=np.uint8)
+    model = Explainable().eval()
+    first = tiled_gradcam(model, image, overlap=.5)
+    second = tiled_gradcam(model, image, overlap=.5)
+    assert first.shape == image.shape[:2]
+    np.testing.assert_allclose(first, second)

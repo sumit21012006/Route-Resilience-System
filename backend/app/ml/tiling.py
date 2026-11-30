@@ -13,6 +13,25 @@ def _reflect_indices(start, size, length):
     return torch.minimum(indices, period - indices).long()
 
 
+def tiled_layout(height, width, tile_size=256, overlap=0.5):
+    """Return the common geometry and blending window for tiled inference.
+
+    Explanation maps use this too, so they are generated from precisely the
+    same reflected windows and Gaussian overlap as segmentation probabilities.
+    """
+    if height < 1 or width < 1:
+        raise ValueError("Expected positive image dimensions")
+    if tile_size < 2 or not 0 <= overlap < 1:
+        raise ValueError("tile_size >= 2 and 0 <= overlap < 1 required")
+    stride = max(1, round(tile_size * (1 - overlap)))
+    halo = tile_size // 2
+    padded_h = tile_size + math.ceil(max(0, height + 2 * halo - tile_size) / stride) * stride
+    padded_w = tile_size + math.ceil(max(0, width + 2 * halo - tile_size) / stride) * stride
+    axis = torch.arange(tile_size, dtype=torch.float32) - (tile_size - 1) / 2
+    gaussian = torch.exp(-0.5 * (axis / (tile_size / 4)) ** 2)
+    return stride, halo, padded_h, padded_w, gaussian[:, None] * gaussian[None, :]
+
+
 @torch.inference_mode()
 def tiled_probability(model, image, tile_size=256, overlap=0.5, batch_size=4, flip_tta=False):
     """Normalized CHW input; reflect edges, return original-size CPU probabilities.
@@ -31,13 +50,7 @@ def tiled_probability(model, image, tile_size=256, overlap=0.5, batch_size=4, fl
     except StopIteration:
         device = image.device
     height, width = image.shape[-2:]
-    stride = max(1, round(tile_size * (1 - overlap)))
-    halo = tile_size // 2
-    padded_h = tile_size + math.ceil(max(0, height + 2 * halo - tile_size) / stride) * stride
-    padded_w = tile_size + math.ceil(max(0, width + 2 * halo - tile_size) / stride) * stride
-    axis = torch.arange(tile_size, dtype=torch.float32) - (tile_size - 1) / 2
-    gaussian = torch.exp(-0.5 * (axis / (tile_size / 4)) ** 2)
-    weight = gaussian[:, None] * gaussian[None, :]
+    stride, halo, padded_h, padded_w, weight = tiled_layout(height, width, tile_size, overlap)
     total = torch.zeros((1, padded_h, padded_w), dtype=torch.float32)
     weights = torch.zeros_like(total)
     patches, positions = [], []

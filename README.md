@@ -58,6 +58,7 @@ Create `backend/.env` from `backend/.env.example`. The important settings are:
 
 ```dotenv
 # Bengaluru study area
+STUDY_AREA=bengaluru
 AOI_SOUTH=12.9200
 AOI_WEST=77.5700
 AOI_NORTH=12.9900
@@ -72,13 +73,16 @@ TILE_SIZE=256
 INFERENCE_OVERLAP=0.5
 INFERENCE_BATCH_SIZE=4
 INFERENCE_FLIP_TTA=false
+
+# Optional, clearly labelled synthetic traffic demonstration -- not survey data
+ALLOW_SYNTHETIC_OD=false
 ```
 
 The checkpoint is local and deliberately excluded from Git. If it is absent, image segmentation reports that the model is unavailable while OSM-based graph tools continue to work. Keep `INFERENCE_FLIP_TTA=false` for normal website use; it increases inference time and is intended for evaluation.
 
 ### Change city
 
-Update the four `AOI_*` values together, restart the backend, and reload the page. The new bounding box creates a different OSM graph and invalidates graph metrics cached for Bengaluru. Flood analysis also requires a DEM covering the new area.
+Set `STUDY_AREA=pune` or `STUDY_AREA=bengaluru`, restart the backend, and reload the page. For a custom place, set `STUDY_AREA=custom` and update all four `AOI_*` values together. A new bounding box creates a different OSM graph and invalidates graph metrics cached for Bengaluru. Flood analysis also requires a DEM covering the new area.
 
 ## Optional simulation data
 
@@ -88,6 +92,16 @@ Several features return an explicit data-unavailable result until their source f
 |---|---|
 | Flood exposure | `backend/data/rasters/dem.tif` |
 | Traffic impact | `backend/data/census/od_matrix.csv` |
+
+For a classroom-only traffic demonstration without a survey, generate deterministic synthetic matrices from the saved city road graphs, then opt in explicitly:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe scripts\generate_synthetic_od.py --city bengaluru
+.\.venv\Scripts\python.exe scripts\generate_synthetic_od.py --city pune
+```
+
+Set `ALLOW_SYNTHETIC_OD=true` and select the matching `STUDY_AREA`. The API labels every resulting traffic response as `synthetic`; the generated trip counts are a gravity-model illustration, not measured traffic or a valid planning estimate.
 | Road-condition forecast | `backend/data/infrastructure/road_conditions.csv` |
 | Accessibility/equity | population and facility data described by the API response |
 
