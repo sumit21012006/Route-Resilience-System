@@ -7,17 +7,17 @@ interface BadgeProps {
 }
 
 const VARIANTS = {
-  default: "bg-[#D99B26]/10 text-[#D99B26] border-[#D99B26]/30",
-  danger:  "bg-[#D9534F]/10 text-[#D9534F] border-[#D9534F]/30",
-  warning: "bg-[#E09F3E]/10 text-[#E09F3E] border-[#E09F3E]/30",
-  success: "bg-[#2E9B77]/15 text-[#4DC49C] border-[#2E9B77]/35",
-  muted:   "bg-[#1E2320] text-[#8F968E] border-[#2A2F2C]",
+  default: "bg-[#D99B26]/12 text-[#D99B26]",
+  danger:  "bg-[#D9534F]/14 text-[#F28B88]",
+  warning: "bg-[#E09F3E]/14 text-[#E09F3E]",
+  success: "bg-[#2E9B77]/16 text-[#4DC49C]",
+  muted:   "bg-[#F3EFE6]/[0.06] text-[#8F968E]",
 };
 
 export function Badge({ children, variant = "default", className }: BadgeProps) {
   return (
     <span className={cn(
-      "inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-mono border",
+      "inline-flex items-center px-3 py-1 rounded-full text-xs font-body font-medium",
       VARIANTS[variant],
       className,
     )}>

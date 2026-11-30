@@ -87,30 +87,30 @@ export default function ExplainPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0F1110] p-6 md:p-8 text-[#F3EFE6]">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="mb-8 border-b border-[#2A2F2C] pb-6">
-          <div className="font-mono text-xs text-[#D99B26] tracking-[0.2em] uppercase mb-2">
-            04 / Vision Pipeline
+    <div className="min-h-screen p-6 md:p-10 text-[#F3EFE6]">
+      <div className="max-w-6xl mx-auto space-y-8">
+        {/* Open Editorial Header */}
+        <header className="space-y-1.5">
+          <div className="text-xs font-medium text-[#D99B26]">
+            Vision Pipeline
           </div>
-          <h1 className="font-display text-3xl font-medium tracking-tight text-[#F3EFE6]">
+          <h1 className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-[#F3EFE6]">
             Segmentation &amp; Explainability
           </h1>
-          <p className="text-[#8F968E] text-sm mt-1">
-            Inspect the trained model&apos;s road mask, then compare it with the source tile. Graph construction runs in pixel space.
+          <p className="text-[#8F968E] text-sm max-w-2xl">
+            Inspect the trained model&apos;s road mask and Grad-CAM focus, then construct a healed topological road graph.
           </p>
-        </div>
+        </header>
 
-        <div className="grid lg:grid-cols-5 gap-6">
-          {/* Left panel */}
-          <div className="lg:col-span-2 space-y-4">
-            {/* Upload area */}
+        <div className="grid lg:grid-cols-5 gap-7 items-start">
+          {/* Left column */}
+          <div className="lg:col-span-2 space-y-5">
+            {/* Soft Dropzone */}
             <div
               onDrop={handleDrop}
               onDragOver={e => e.preventDefault()}
               onClick={() => inputRef.current?.click()}
-              className="bg-[#161918] border border-dashed border-[#2A2F2C] rounded-sm p-6 text-center cursor-pointer hover:border-[#D99B26] hover:bg-[#1E2320] transition-colors"
+              className="surface-glass rounded-3xl p-6 text-center cursor-pointer hover:bg-[#1E2320]/80 transition-all"
             >
               <input
                 ref={inputRef}
@@ -119,29 +119,30 @@ export default function ExplainPage() {
                 className="hidden"
                 onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]); }}
               />
-              <svg
-                width="28"
-                height="28"
-                viewBox="0 0 28 28"
-                fill="none"
-                className="mx-auto mb-3 text-[#D99B26]"
-                aria-hidden="true"
-              >
-                <rect x="2" y="2" width="24" height="24" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 2" />
-                <path d="M14 19V9M14 9L10 13M14 9L18 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
-              </svg>
+              <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-[#D99B26]/15 flex items-center justify-center text-[#D99B26]">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path d="M12 16V5M12 5l-4.5 4.5M12 5l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M5 17a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              </div>
               <p className="text-sm text-[#F3EFE6] font-medium mb-1 truncate">
                 {file ? file.name : "Drop overhead imagery tile here"}
               </p>
-              <p className="text-xs font-mono text-[#8F968E]">PNG, JPEG, or GeoTIFF · RGB · 256 to 1024px</p>
-              <div className="mt-4 border border-[#D99B26]/30 bg-[#D99B26]/10 rounded-sm px-3 py-2 text-left text-xs text-[#C7C2B6]">
-                Use raw imagery for evaluation. Screenshots containing map labels or road overlays leak ground truth and cannot measure model accuracy.
+              <p className="text-xs text-[#8F968E]">PNG, JPEG, or GeoTIFF · RGB · 256 to 1024px</p>
+              <div className="mt-4 bg-[#D99B26]/[0.08] rounded-2xl px-4 py-2.5 text-left text-xs text-[#C7C2B6]">
+                Use raw imagery for evaluation. Screenshots containing map labels leak ground truth.
               </div>
             </div>
 
             <button
               type="button"
-              className="w-full rounded-sm border border-[#2A2F2C] bg-[#161918] hover:border-[#D99B26] hover:bg-[#1E2320] px-4 py-2.5 text-xs font-mono uppercase tracking-wider text-[#C7C2B6] hover:text-[#F3EFE6] transition-colors disabled:opacity-40"
+              className="surface-glass w-full rounded-full hover:bg-[#1E2320]/85 px-5 py-2.5 text-xs font-medium text-[#C7C2B6] hover:text-[#F3EFE6] transition-all disabled:opacity-40"
               disabled={stage !== "idle" && stage !== "done"}
               onClick={async () => {
                 try {
@@ -154,12 +155,12 @@ export default function ExplainPage() {
               Use the held-out Paris image
             </button>
 
-            {/* Pipeline stages */}
-            <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5">
-              <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#8F968E] mb-4">
+            {/* Fluid Pipeline Stages */}
+            <div className="surface-glass rounded-3xl p-6 space-y-4">
+              <div className="text-xs font-medium text-[#8F968E]">
                 Pipeline Stages
               </div>
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 {STAGES.map((s, i) => {
                   const stageIdx = STAGE_ORDER.indexOf(s.id as Stage);
                   const currentIdx = STAGE_ORDER.indexOf(stage);
@@ -168,15 +169,15 @@ export default function ExplainPage() {
                   return (
                     <div key={s.id} className="flex items-start gap-3">
                       <div
-                        className={`w-6 h-6 rounded-sm border flex items-center justify-center font-mono text-[11px] shrink-0 transition-colors ${
+                        className={`w-7 h-7 rounded-full flex items-center justify-center font-mono text-[10px] shrink-0 transition-colors ${
                           isDone
-                            ? "border-[#2E9B77] bg-[#2E9B77]/15 text-[#4DC49C]"
+                            ? "bg-[#2E9B77]/20 text-[#4DC49C]"
                             : isActive
-                            ? "border-[#D99B26] bg-[#D99B26]/15 text-[#D99B26]"
-                            : "border-[#2A2F2C] bg-[#0B0D0C] text-[#8F968E]"
+                            ? "bg-[#D99B26]/20 text-[#D99B26] animate-pulse"
+                            : "bg-[#F3EFE6]/[0.05] text-[#8F968E]"
                         }`}
                       >
-                        {isDone ? "OK" : `0${i + 1}`}
+                        {isDone ? "✓" : i + 1}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className={`text-xs font-medium ${isDone ? "text-[#4DC49C]" : isActive ? "text-[#F3EFE6]" : "text-[#C7C2B6]"}`}>
@@ -185,11 +186,11 @@ export default function ExplainPage() {
                         <div className="text-xs text-[#8F968E]">{s.desc}</div>
                       </div>
                       <span
-                        className={`font-mono text-[10px] uppercase tracking-wider shrink-0 pt-0.5 ${
-                          isDone ? "text-[#4DC49C]" : isActive ? "text-[#D99B26]" : "text-[#8F968E]/60"
+                        className={`text-[11px] font-medium shrink-0 pt-0.5 ${
+                          isDone ? "text-[#4DC49C]" : isActive ? "text-[#D99B26]" : "text-[#636B63]"
                         }`}
                       >
-                        {isDone ? "DONE" : isActive ? "RUNNING" : "WAIT"}
+                        {isDone ? "Done" : isActive ? "Running" : "Queued"}
                       </span>
                     </div>
                   );
@@ -199,12 +200,12 @@ export default function ExplainPage() {
 
             {/* Metrics */}
             {(results.roadPixelRatio !== undefined || results.connectivityRatio !== undefined) && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5 space-y-3">
-                <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#8F968E]">
+              <div className="surface-glass rounded-3xl p-5 space-y-3">
+                <div className="text-xs font-medium text-[#8F968E]">
                   Computed Telemetry
                 </div>
                 {results.roadPixelRatio !== undefined && (
-                  <div className="flex justify-between text-xs border-b border-[#2A2F2C] pb-2">
+                  <div className="flex justify-between text-xs pb-1">
                     <span className="text-[#8F968E]">Road pixel ratio</span>
                     <span className="font-mono text-[#F3EFE6]">{(results.roadPixelRatio * 100).toFixed(1)}%</span>
                   </div>
@@ -221,13 +222,13 @@ export default function ExplainPage() {
             <button
               onClick={runPipeline}
               disabled={!file || (stage !== "idle" && stage !== "done")}
-              className="w-full px-4 py-3 bg-[#D99B26] text-[#0F1110] font-mono text-xs font-semibold uppercase tracking-wider rounded-sm hover:bg-[#E0A93E] transition-colors disabled:opacity-40"
+              className="w-full px-6 py-3 bg-[#D99B26] text-[#0F1110] text-xs font-semibold tracking-wide rounded-full hover:bg-[#E5AC3B] transition-all disabled:opacity-40 shadow-[0_8px_24px_-6px_rgba(217,155,38,0.5)]"
             >
               {stage === "done" ? "Run Pipeline Again" : stage === "idle" ? "Run Full Pipeline" : "Processing Stage..."}
             </button>
 
             {error && (
-              <div className="bg-[#D9534F]/10 border border-[#D9534F]/40 rounded-sm p-4 text-[#F28B88] text-xs font-mono">
+              <div className="surface-glass bg-[#D9534F]/12 rounded-3xl p-4 text-[#F28B88] text-xs font-mono">
                 {error}
               </div>
             )}
@@ -235,50 +236,50 @@ export default function ExplainPage() {
 
           {/* Image viewer */}
           <div className="lg:col-span-3">
-            <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm overflow-hidden h-full min-h-[540px] flex flex-col">
+            <div className="surface-glass rounded-3xl overflow-hidden h-full min-h-[540px] flex flex-col">
               {/* View tabs */}
-              <div className="flex items-center justify-between border-b border-[#2A2F2C] bg-[#0B0D0C] px-3 py-2 gap-2">
-                <div className="flex items-center gap-1 flex-wrap">
+              <div className="flex items-center justify-between px-5 pt-4 pb-3 gap-2">
+                <div className="surface-well flex items-center gap-1 flex-wrap p-1 rounded-full">
                   {VIEWS.map(v => (
                     <button
                       key={v.key}
                       disabled={!v.available}
                       onClick={() => setActiveView(v.key)}
-                      className={`px-3 py-1.5 rounded-sm font-mono text-xs transition-colors border ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs transition-all ${
                         activeView === v.key && v.available
-                          ? "bg-[#1E2320] text-[#D99B26] border-[#D99B26]/50"
+                          ? "bg-[#D99B26] text-[#0F1110] font-semibold"
                           : v.available
-                          ? "border-transparent text-[#C7C2B6] hover:text-[#F3EFE6] hover:bg-[#161918]"
-                          : "border-transparent text-[#8F968E]/40 cursor-not-allowed"
+                          ? "text-[#C7C2B6] hover:text-[#F3EFE6]"
+                          : "text-[#8F968E]/35 cursor-not-allowed"
                       }`}
                     >
                       {v.label}
                     </button>
                   ))}
                 </div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E] hidden sm:inline">
-                  {preview ? activeView.toUpperCase() : "NO TILE LOADED"}
+                <span className="text-xs text-[#8F968E] hidden sm:inline">
+                  {preview ? activeView : "No tile loaded"}
                 </span>
               </div>
 
               {/* Image display */}
-              <div className="flex-1 flex items-center justify-center p-6 bg-[#0B0D0C]">
+              <div className="surface-well flex-1 flex items-center justify-center m-3 mt-1 rounded-2xl p-6">
                 {results[activeView] && typeof results[activeView] === "string" ? (
                   <img
                     key={activeView}
                     src={results[activeView] as string}
                     alt={activeView}
-                    className="max-w-full max-h-[460px] object-contain border border-[#2A2F2C] rounded-sm"
+                    className="max-w-full max-h-[450px] object-contain rounded-2xl shadow-xl"
                     style={activeView !== "original" && activeView !== "overlay" ? { imageRendering: "pixelated" } : {}}
                   />
                 ) : (
-                  <div className="text-center text-[#8F968E] max-w-xs">
-                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" className="mx-auto mb-3 text-[#2A2F2C]" aria-hidden="true">
-                      <rect x="4" y="4" width="40" height="40" stroke="currentColor" strokeWidth="1.5" />
-                      <line x1="24" y1="12" x2="24" y2="36" stroke="currentColor" strokeWidth="1.2" />
-                      <line x1="12" y1="24" x2="36" y2="24" stroke="currentColor" strokeWidth="1.2" />
-                      <circle cx="24" cy="24" r="6" stroke="currentColor" strokeWidth="1.2" />
-                    </svg>
+                  <div className="text-center text-[#8F968E] max-w-xs space-y-3">
+                    <div className="w-14 h-14 mx-auto rounded-full bg-[#F3EFE6]/[0.04] flex items-center justify-center text-[#636B63]">
+                      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                        <circle cx="14" cy="14" r="9" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 3" />
+                        <circle cx="14" cy="14" r="3" stroke="currentColor" strokeWidth="1.4" />
+                      </svg>
+                    </div>
                     <p className="text-sm text-[#C7C2B6]">
                       {file ? "Run the pipeline to inspect masks and Grad-CAM overlays." : "Upload a satellite tile or load the Paris sample tile."}
                     </p>
@@ -288,16 +289,16 @@ export default function ExplainPage() {
 
               {/* Legend */}
               {activeView === "overlay" && (
-                <div className="px-4 py-3 border-t border-[#2A2F2C] bg-[#161918] flex flex-wrap items-center gap-5 text-xs font-mono text-[#8F968E]">
-                  <span className="font-semibold text-[#F3EFE6]">Grad-CAM Saliency:</span>
+                <div className="px-5 pb-4 pt-1 flex flex-wrap items-center gap-5 text-xs text-[#8F968E]">
+                  <span className="font-medium text-[#F3EFE6]">Grad-CAM Saliency:</span>
                   <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded-sm bg-blue-600" /> Low influence
+                    <div className="w-3 h-3 rounded-full bg-blue-500" /> Low influence
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded-sm bg-green-500" /> Medium
+                    <div className="w-3 h-3 rounded-full bg-emerald-400" /> Medium
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded-sm bg-red-500" /> High influence
+                    <div className="w-3 h-3 rounded-full bg-rose-500" /> High influence
                   </div>
                 </div>
               )}

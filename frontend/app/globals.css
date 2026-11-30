@@ -13,35 +13,107 @@
   --color-surface-200: #1E2320;
   --color-ink:         #F3EFE6;
   --color-muted:       #8F968E;
-  --color-border:      #2A2F2C;
+  --color-border:      rgba(243, 239, 230, 0.06);
+}
+
+body {
+  position: relative;
+  background-color: #0F1110;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(46, 155, 119, 0.075), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 88% 10%, rgba(217, 155, 38, 0.055), transparent 60%),
+    radial-gradient(ellipse 65% 40% at 50% 100%, rgba(46, 155, 119, 0.04), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* Subtle curved topographic contours — gives spatial depth without geometric grid boxes */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.42;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900' fill='none'%3E%3Cpath d='M-120 690C110 560 330 620 560 510C790 400 940 210 1230 230C1380 240 1490 190 1560 150' stroke='rgba(46,155,119,0.08)' stroke-width='1.5'/%3E%3Cpath d='M-90 760C160 640 390 680 620 570C850 460 1010 290 1290 310C1420 320 1510 275 1580 240' stroke='rgba(217,155,38,0.06)' stroke-width='1.2'/%3E%3Cpath d='M-100 220C140 310 340 190 540 240C740 290 880 120 1120 90C1320 65 1440 120 1560 70' stroke='rgba(243,239,230,0.035)' stroke-width='1.2'/%3E%3Cpath d='M180 940C310 740 530 760 730 670C940 575 1070 430 1350 460C1450 470 1530 440 1590 410' stroke='rgba(243,239,230,0.03)' stroke-width='1.2'/%3E%3C/svg%3E");
+}
+
+/* Smooth range slider controls */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(243, 239, 230, 0.09);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #D99B26;
+  border: 2px solid #0F1110;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+/* Soft borderless glass elevation helpers */
+@layer components {
+  .surface-glass {
+    background: linear-gradient(180deg, rgba(28, 32, 30, 0.72) 0%, rgba(20, 23, 22, 0.72) 100%);
+    backdrop-filter: blur(14px);
+    box-shadow:
+      0 20px 50px -16px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(243, 239, 230, 0.065);
+  }
+  .surface-well {
+    background: rgba(11, 13, 12, 0.45);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
 }
 
 /* Leaflet overrides */
 .leaflet-tile-pane { filter: brightness(0.88) saturate(0.85) contrast(1.04); }
+.leaflet-control-zoom {
+  border: none !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(243, 239, 230, 0.08) !important;
+  backdrop-filter: blur(12px);
+}
 .leaflet-control-zoom a {
-  background: #161918 !important;
+  background: rgba(22, 25, 24, 0.88) !important;
   color: #F3EFE6 !important;
-  border-color: #2A2F2C !important;
-  border-radius: 2px !important;
+  border-color: rgba(243, 239, 230, 0.06) !important;
+  border-radius: 0 !important;
 }
 .leaflet-control-zoom a:hover {
-  background: #1E2320 !important;
+  background: rgba(38, 43, 40, 0.95) !important;
   color: #D99B26 !important;
 }
 .leaflet-popup-content-wrapper {
-  background: #F3EFE6;
+  background: rgba(243, 239, 230, 0.96);
   color: #161918;
-  border: 1px solid #2A2F2C;
-  border-radius: 4px;
-  box-shadow: none;
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
 }
-.leaflet-popup-tip { background: #F3EFE6; }
+.leaflet-popup-tip { background: rgba(243, 239, 230, 0.96); }
 
 /* Scrollbar */
 ::-webkit-scrollbar       { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(243, 239, 230, 0.16); border-radius: 2px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(243, 239, 230, 0.28); }
+::-webkit-scrollbar-thumb { background: rgba(243, 239, 230, 0.14); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(243, 239, 230, 0.26); }
 
 /* Focus visible */
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
@@ -79,7 +151,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 2px;
+  border-radius: 9999px;
   font-size: 11px;
   font-weight: 700;
   color: #0F1110;

@@ -77,10 +77,10 @@ export default function SplitMapView({
         style={{ left: `${Math.max(8, splitPct - 18)}%` }}
       >
         <div
-          className="px-3 py-1 rounded-sm font-mono text-xs font-semibold uppercase tracking-wider"
+          className="px-3.5 py-1 rounded-full font-mono text-xs font-semibold uppercase tracking-wider backdrop-blur-md"
           style={{
-            background: "#161918",
-            border: "1px solid #2E9B77",
+            background: "rgba(22, 25, 24, 0.88)",
+            border: "1px solid rgba(46, 155, 119, 0.65)",
             color: "#4DC49C",
           }}
         >
@@ -94,10 +94,10 @@ export default function SplitMapView({
         style={{ left: `${Math.min(92, splitPct + 4)}%` }}
       >
         <div
-          className="px-3 py-1 rounded-sm font-mono text-xs font-semibold uppercase tracking-wider"
+          className="px-3.5 py-1 rounded-full font-mono text-xs font-semibold uppercase tracking-wider backdrop-blur-md"
           style={{
-            background: "#161918",
-            border: "1px solid #D9534F",
+            background: "rgba(22, 25, 24, 0.88)",
+            border: "1px solid rgba(217, 83, 79, 0.65)",
             color: "#F28B88",
           }}
         >
@@ -120,11 +120,11 @@ export default function SplitMapView({
       >
         {/* Drag handle */}
         <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-lg"
           style={{
-            width: "32px",
-            height: "32px",
-            borderRadius: "2px",
+            width: "34px",
+            height: "34px",
+            borderRadius: "9999px",
             background: "#161918",
             border: "1.5px solid #D99B26",
             display: "flex",
@@ -134,8 +134,8 @@ export default function SplitMapView({
           }}
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M5 3L2 8L5 13" stroke="#F3EFE6" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter"/>
-            <path d="M11 3L14 8L11 13" stroke="#F3EFE6" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter"/>
+            <path d="M5.5 3.5L2 8L5.5 12.5" stroke="#F3EFE6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M10.5 3.5L14 8L10.5 12.5" stroke="#F3EFE6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </div>
       </div>
@@ -154,8 +154,8 @@ export default function SplitMapView({
         style={{ opacity: isDragging ? 0 : 0.9, transition: "opacity 0.2s" }}
       >
         <div
-          className="px-3 py-1 rounded-sm font-mono text-xs text-[#C7C2B6]"
-          style={{ background: "#161918", border: "1px solid #2A2F2C" }}
+          className="px-3.5 py-1 rounded-full font-mono text-xs text-[#C7C2B6] backdrop-blur-md"
+          style={{ background: "rgba(22, 25, 24, 0.88)", border: "1px solid rgba(243, 239, 230, 0.1)" }}
         >
           Drag divider to compare
         </div>

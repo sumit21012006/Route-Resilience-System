@@ -48,153 +48,168 @@ export default function DashboardPage() {
   const activePair = LAYER_IMG[compareMode];
 
   return (
-    <div className="min-h-screen bg-[#0F1110] px-5 py-8 text-[#F3EFE6] sm:px-8 lg:px-12">
-      <div className="mx-auto max-w-6xl space-y-8">
-        <header className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#2A2F2C] pb-4">
-          <div className="flex items-baseline gap-3">
-            <span className="font-mono text-xs text-[#D99B26]">01</span>
-            <h1 className="font-display text-xl font-medium tracking-tight text-[#F3EFE6]">
-              Route Resilience Survey
-            </h1>
-          </div>
-          <div className="font-mono text-[11px] text-[#8F968E]" role="status">
-            {status}
-          </div>
-        </header>
+            <div className="min-h-screen px-6 py-9 text-[#F3EFE6] sm:px-10 lg:px-14">
+              <div className="mx-auto max-w-6xl space-y-12">
+                <header className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`h-2.5 w-2.5 rounded-full ${loading
+                          ? "bg-[#8F968E] animate-pulse"
+                          : graph
+                            ? "bg-[#2E9B77] shadow-[0_0_12px_rgba(46,155,119,0.75)]"
+                            : "bg-[#D9534F]"
+                        }`}
+                    />
+                    <h1 className="font-display text-2xl font-medium tracking-tight text-[#F3EFE6]">
+                      Route Resilience Survey
+                    </h1>
+                  </div>
+                  <div
+                    className="surface-glass rounded-full px-4 py-1.5 text-xs text-[#C7C2B6]"
+                    role="status"
+                  >
+                    {status}
+                  </div>
+                </header>
 
-        <section className="grid gap-8 border border-[#2A2F2C] bg-[#161918] p-6 rounded-sm lg:grid-cols-[1.2fr_1fr] lg:p-8">
-          <div className="flex flex-col justify-between space-y-6">
-            <div className="space-y-4">
-              <div className="font-mono text-[11px] uppercase tracking-widest text-[#D99B26]">
-                Network Perturbation &amp; Access Audit
-              </div>
-              <h2 className="font-display text-4xl font-medium leading-[1.12] tracking-tight text-[#F3EFE6] md:text-5xl">
-                Can the journey still be made?
-              </h2>
-              <p className="max-w-xl text-sm leading-relaxed text-[#C7C2B6] sm:text-base">
-                Pick two endpoints on the mapped drive network. Close junctions, apply a terrain flood level, or inspect road extraction accuracy before updating routing maps.
-              </p>
-            </div>
+                    {/* Open asymmetric overview statement paired with borderless floating graph telemetry */}
+                    <section className="grid items-center gap-10 lg:grid-cols-[1.25fr_0.9fr]">
+                      <div className="space-y-6">
+                        <div className="space-y-4">
+                            <p className="text-xs font-medium tracking-wide text-[#D99B26]">
+                              Network Perturbation &amp; Access Audit
+                          </p>
+                          <h2 className="font-display text-4xl font-medium leading-[1.1] tracking-tight text-[#F3EFE6] md:text-5xl">
+                            Can the journey still be made?
+                          </h2>
+                          <p className="max-w-xl text-sm leading-relaxed text-[#C7C2B6] sm:text-base">
+                            Pick two endpoints on the mapped drive network. Close junctions, apply a terrain flood level, or inspect road extraction accuracy before updating routing maps.
+                          </p>
+                        </div>
 
-            <div className="flex flex-wrap gap-3 pt-2">
-              <Link
-                href="/simulate"
-                className="inline-flex items-center rounded-sm bg-[#D99B26] px-4 py-2.5 text-sm font-semibold text-[#0F1110] transition-colors hover:bg-[#E5AC3B]"
-              >
-                Open Closure Planner
-              </Link>
-              <Link
-                href="/map"
-                className="inline-flex items-center rounded-sm border border-[#2A2F2C] bg-[#1E2320] px-4 py-2.5 text-sm text-[#F3EFE6] transition-colors hover:border-[#8F968E]"
-              >
-                Inspect Network Atlas
-              </Link>
-              <Link
-                href="/explain"
-                className="inline-flex items-center rounded-sm border border-[#2A2F2C] px-4 py-2.5 text-sm text-[#C7C2B6] transition-colors hover:text-[#F3EFE6] hover:border-[#8F968E]"
-              >
-                Run Model Audit
-              </Link>
-            </div>
-          </div>
+                          <div className="flex flex-wrap gap-3 pt-1">
+                            <Link
+                              href="/simulate"
+                              className="inline-flex items-center rounded-full bg-[#D99B26] px-6 py-2.5 text-sm font-semibold text-[#0F1110] shadow-[0_8px_24px_-6px_rgba(217,155,38,0.55)] transition-all hover:bg-[#E5AC3B]"
+                            >
+                              Open Closure Planner
+                            </Link>
+                            <Link
+                              href="/map"
+                              className="inline-flex items-center rounded-full bg-[#F3EFE6]/[0.06] px-5 py-2.5 text-sm text-[#F3EFE6] backdrop-blur-sm transition-colors hover:bg-[#F3EFE6]/[0.11]"
+                            >
+                              Inspect Network Atlas
+                            </Link>
+                            <Link
+                              href="/explain"
+                              className="inline-flex items-center rounded-full px-5 py-2.5 text-sm text-[#C7C2B6] transition-colors hover:bg-[#F3EFE6]/[0.05] hover:text-[#F3EFE6]"
+                            >
+                              Run Model Audit
+                            </Link>
+                          </div>
+                        </div>
 
-          <div className="border border-[#2A2F2C] bg-[#0B0D0C] p-5 rounded-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between border-b border-[#2A2F2C] pb-3">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-[#8F968E]">
-                Active Graph Artifact
-              </span>
-              <span
-                className={`font-mono text-[10px] px-1.5 py-0.5 rounded-sm border ${
-                  loading
-                    ? "border-[#2A2F2C] text-[#8F968E]"
-                    : graph
-                    ? "border-[#2E9B77]/40 bg-[#2E9B77]/15 text-[#4DC49C]"
-                    : "border-[#D9534F]/40 bg-[#D9534F]/15 text-[#F28B88]"
+                              <div
+                                className="surface-glass relative overflow-hidden rounded-3xl p-7"
+                                style={{
+                                  backgroundImage:
+                                    "radial-gradient(circle at 85% 15%, rgba(46, 155, 119, 0.14), transparent 55%)",
+                                }}
+                              >
+                                <div className="flex items-center justify-between pb-5">
+                                  <span className="text-xs font-medium text-[#8F968E]">
+                                    Active Graph Artifact
+                                  </span>
+                                  <span
+                                            ? "bg-[#F3EFE6]/[0.06] text-[#8F968E]"
+                                            : graph
+                    ? "bg-[#2E9B77]/18 text-[#4DC49C]"
+                    : "bg-[#D9534F]/18 text-[#F28B88]"
                 }`}
-              >
-                {loading ? "LOADING" : graph ? "READY" : "OFFLINE"}
-              </span>
-            </div>
+                                  >
+                                    {loading ? "Loading" : graph ? "Ready" : "Offline"}
+                                  </span>
+                                </div>
 
-            {loading ? (
-              <div className="space-y-4 py-5 animate-pulse" aria-label="Loading road network telemetry">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <div className="h-3 w-16 bg-[#1E2320] rounded-sm" />
-                    <div className="h-8 w-24 bg-[#1E2320] rounded-sm" />
-                  </div>
-                  <div className="space-y-2">
-                    <div className="h-3 w-24 bg-[#1E2320] rounded-sm" />
-                    <div className="h-8 w-24 bg-[#1E2320] rounded-sm" />
-                  </div>
-                </div>
-                <div className="h-3 w-48 bg-[#1E2320] rounded-sm" />
-                <div className="h-3 w-40 bg-[#1E2320] rounded-sm" />
-              </div>
-            ) : graph ? (
-              <div className="space-y-4 py-4">
-                <dl className="grid grid-cols-2 gap-4 border-b border-[#2A2F2C] pb-4">
-                  <div>
-                    <dt className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">Junctions</dt>
-                    <dd className="font-mono text-3xl font-semibold text-[#F3EFE6] tabular-nums mt-1">
-                      {graph.nodes.toLocaleString()}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">Road segments</dt>
-                    <dd className="font-mono text-3xl font-semibold text-[#F3EFE6] tabular-nums mt-1">
-                      {graph.edges.toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="space-y-1.5 text-xs">
-                  <div className="text-[#C7C2B6]">OpenStreetMap drive network</div>
-                  {graph.aoi_bbox && (
-                    <div className="font-mono text-[11px] text-[#8F968E]">
-                      Bounds {graph.aoi_bbox.south}°, {graph.aoi_bbox.west}° to {graph.aoi_bbox.north}°, {graph.aoi_bbox.east}°
-                    </div>
-                  )}
-                  <div className="font-mono text-[11px] text-[#8F968E]">
-                    SHA-256 {graph.fingerprint.slice(0, 16)}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="py-8 text-xs text-[#F28B88] font-mono">
-                {status}
-              </div>
+                                {loading ? (
+                                      <div className="space-y-5 py-4 animate-pulse" aria-label="Loading road network telemetry">
+                                        <div className="grid grid-cols-2 gap-6">
+                                          <div className="space-y-2">
+                                            <div className="h-3 w-16 rounded-full bg-[#F3EFE6]/10" />
+                                            <div className="h-9 w-24 rounded-2xl bg-[#F3EFE6]/10" />
+                                          </div>
+                                          <div className="space-y-2">
+                                            <div className="h-3 w-24 rounded-full bg-[#F3EFE6]/10" />
+                                            <div className="h-9 w-24 rounded-2xl bg-[#F3EFE6]/10" />
+                                          </div>
+                                        </div>
+                                        <div className="h-3 w-48 rounded-full bg-[#F3EFE6]/10" />
+                                      </div>
+                                      ) : graph ? (
+                                          <div className="space-y-6">
+                                            <dl className="grid grid-cols-2 gap-6">
+                                              <div>
+                                                  <dt className="text-xs text-[#8F968E]">Junctions</dt>
+                                                  <dd className="mt-1 font-display text-4xl font-medium tabular-nums text-[#F3EFE6]">
+                                                    {graph.nodes.toLocaleString()}
+                                                  </dd>
+                                              </div>
+                                              <div>
+                                                  <dt className="text-xs text-[#8F968E]">Road segments</dt>
+                                                  <dd className="mt-1 font-display text-4xl font-medium tabular-nums text-[#D99B26]">
+                                                    {graph.edges.toLocaleString()}
+                                                  </dd>
+                                              </div>
+                                            </dl>
+
+                                              <div className="surface-well space-y-1.5 rounded-2xl p-4 text-xs">
+                                                <div className="text-[#C7C2B6]">OpenStreetMap drive network</div>
+                                                {graph.aoi_bbox && (
+                                                  <div className="font-mono text-[11px] text-[#8F968E]">
+                                                    {graph.aoi_bbox.south}°, {graph.aoi_bbox.west}° → {graph.aoi_bbox.north}°, {graph.aoi_bbox.east}°
+                                                  </div>
+                                                )}
+                                                  <div className="font-mono text-[11px] text-[#636B63]">
+                                                    SHA-256 {graph.fingerprint.slice(0, 16)}
+                                                  </div>
+                                                </div>
+                                              </div>
+                                              ) : (
+                                              <div className="py-8 text-xs text-[#F28B88] font-mono">
+                                                {status}
+                                              </div>
             )}
-          </div>
-        </section>
+                                            </div>
+                                          </section>
 
-        <section className="border border-[#2A2F2C] bg-[#161918] p-6 rounded-sm space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#2A2F2C] pb-4">
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-widest text-[#2E9B77]">
-                Held-out Evaluation Plate · {evaluation.example}
-              </div>
-              <h2 className="font-display text-2xl font-medium text-[#F3EFE6] mt-1">
-                Satellite road extraction audit
-              </h2>
-              <p className="mt-1 text-xs text-[#C7C2B6] max-w-2xl">
-                Drag the divider to compare predictions against reference road masks across {evaluation.test_tiles} held-out Paris tiles ({evaluation.test_chips} chips). White pixels indicate roads.
-              </p>
-            </div>
+                                              {/* Fluid Satellite Evaluation Section */}
+                                              <section className="surface-glass rounded-3xl p-6 sm:p-8 lg:p-10 space-y-7">
+                                                <div className="flex flex-wrap items-end justify-between gap-4">
+                                                  <div>
+                                                      <div className="text-xs font-medium text-[#2E9B77]">
+                                                        Held-out Evaluation · {evaluation.example}
+                                                      </div>
+                                                        <h2 className="mt-1 font-display text-2xl sm:text-3xl font-medium text-[#F3EFE6]">
+                                                          Satellite road extraction audit
+                                                        </h2>
+                                                          <p className="mt-1.5 text-sm text-[#C7C2B6] max-w-2xl">
+                                                            Drag the divider to compare predictions against reference road masks across {evaluation.test_tiles} held-out Paris tiles ({evaluation.test_chips} chips).
+                                                          </p>
+                                                        </div>
 
-            <div className="flex border border-[#2A2F2C] bg-[#0B0D0C] rounded-sm p-0.5 text-xs font-mono">
-              {([
-                ["sat-pred", "Satellite / Pred"],
-                ["sat-ref",  "Satellite / Ref"],
-                ["ref-pred", "Ref / Pred"],
-              ] as [ComparePair, string][]).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setCompareMode(id)}
-                  className={`px-2.5 py-1 rounded-sm transition-colors ${
-                    compareMode === id
-                      ? "bg-[#D99B26] text-[#0F1110] font-semibold"
-                      : "text-[#8F968E] hover:text-[#F3EFE6]"
+                                                          <div className="surface-well flex rounded-full p-1 text-xs">
+                                                            {([
+                                                              ["sat-pred", "Satellite / Pred"],
+                                                              ["sat-ref", "Satellite / Ref"],
+                                                              ["ref-pred", "Ref / Pred"],
+                                                            ] as [ComparePair, string][]).map(([id, label]) => (
+                                                              <button
+                                                                key={id}
+                                                                type="button"
+                                                                onClick={() => setCompareMode(id)}
+                                                                        ? "bg-[#D99B26] text-[#0F1110] font-semibold shadow-sm"
+                                                                        : "text-[#8F968E] hover:text-[#F3EFE6]"
                   }`}
                 >
                   {label}
@@ -203,9 +218,9 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr] items-start">
-            <div className="space-y-3">
-              <div className="relative aspect-square max-h-80 w-full overflow-hidden border border-[#2A2F2C] bg-[#0B0D0C] rounded-sm select-none">
+          <div className="grid gap-8 lg:grid-cols-[1.15fr_1fr] items-start">
+            <div className="space-y-4">
+              <div className="relative aspect-square max-h-80 w-full overflow-hidden rounded-3xl bg-[#0B0D0C]/80 select-none shadow-[0_12px_32px_rgba(0,0,0,0.4)]">
                 <img
                   src={activePair.right}
                   alt={`${activePair.rightLabel} for ${evaluation.example}`}
@@ -214,86 +229,86 @@ export default function DashboardPage() {
                 />
                 <div
                   className="absolute inset-0 overflow-hidden"
-                  style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+                  style={{ clipPath: `inset(0 ${ 100 - splitPct } % 0 0)` }}
                 >
                   <img
                     src={activePair.left}
-                    alt={`${activePair.leftLabel} for ${evaluation.example}`}
-                    className="h-full w-full object-contain"
-                    style={activePair.left !== "/road-pilot/tile.png" ? { imageRendering: "pixelated" } : undefined}
+                    alt={`${ activePair.leftLabel } for ${evaluation.example}`}
+                                                            className="h-full w-full object-contain"
+                                                            style={activePair.left !== "/road-pilot/tile.png" ? { imageRendering: "pixelated" } : undefined}
                   />
-                </div>
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-[#D99B26] pointer-events-none"
-                  style={{ left: `${splitPct}%` }}
-                />
-                <span className="absolute top-2 left-2 px-2 py-0.5 bg-[#0F1110]/90 border border-[#2A2F2C] font-mono text-[10px] text-[#F3EFE6] rounded-sm">
-                  {activePair.leftLabel}
-                </span>
-                <span className="absolute top-2 right-2 px-2 py-0.5 bg-[#0F1110]/90 border border-[#2A2F2C] font-mono text-[10px] text-[#D99B26] rounded-sm">
-                  {activePair.rightLabel}
-                </span>
-              </div>
+                                                          </div>
+                                                          <div
+                                                            className="absolute top-0 bottom-0 w-0.5 bg-[#D99B26]/85 pointer-events-none"
+                                                            style={{ left: `${splitPct}%` }}
+                                                          />
+                                                            <span className="absolute top-3 left-3 px-3 py-1 bg-[#0F1110]/80 backdrop-blur-md text-[11px] font-medium text-[#F3EFE6] rounded-full">
+                                                              {activePair.leftLabel}
+                                                            </span>
+                                                              <span className="absolute top-3 right-3 px-3 py-1 bg-[#0F1110]/80 backdrop-blur-md text-[11px] font-medium text-[#D99B26] rounded-full">
+                                                                {activePair.rightLabel}
+                                                              </span>
+                                                            </div>
 
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-[10px] uppercase text-[#8F968E] w-20 shrink-0">
-                  Curtain {splitPct}%
-                </span>
-                <input
-                  type="range"
-                  min={5}
-                  max={95}
-                  value={splitPct}
-                  aria-label="Comparison curtain position"
-                  onChange={(e) => setSplitPct(Number(e.target.value))}
-                  className="flex-1 accent-[#D99B26] cursor-pointer"
-                />
-              </div>
-            </div>
+                                                                <div className="flex items-center gap-4 px-1">
+                                                                  <span className="font-mono text-[11px] text-[#8F968E] w-20 shrink-0">
+                                                                    Curtain {splitPct}%
+                                                                  </span>
+                                                                  <input
+                                                                    type="range"
+                                                                    min={5}
+                                                                    max={95}
+                                                                    value={splitPct}
+                                                                    aria-label="Comparison curtain position"
+                                                                    onChange={(e) => setSplitPct(Number(e.target.value))}
+                                                                    className="flex-1 cursor-pointer"
+                                                                  />
+                                                                </div>
+                                                            </div>
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  ["tile", "Satellite"],
-                  ["reference", "Reference"],
-                  ["prediction", "Prediction"],
-                ] as const).map(([file, label]) => (
-                  <figure key={file} className="border border-[#2A2F2C] bg-[#0B0D0C] p-1.5 rounded-sm">
+                                                                <div className="space-y-5">
+                                                                  <div className="grid grid-cols-3 gap-3">
+                                                                    {([
+                                                                      ["tile", "Satellite"],
+                                                                      ["reference", "Reference"],
+                                                                      ["prediction", "Prediction"],
+                                                                    ] as const).map(([file, label]) => (
+                  <figure key={file} className="surface-well p-2.5 rounded-2xl">
                     <img
                       src={`/road-pilot/${file}.png`}
                       alt={`${label} for ${evaluation.example}`}
-                      className="aspect-square w-full object-contain"
+                      className="aspect-square w-full object-contain rounded-xl"
                       style={file !== "tile" ? { imageRendering: "pixelated" } : undefined}
                     />
-                    <figcaption className="mt-1.5 font-mono text-[10px] text-[#C7C2B6] text-center">
+                    <figcaption className="mt-2 text-[11px] text-[#C7C2B6] text-center">
                       {label}
                     </figcaption>
                   </figure>
                 ))}
               </div>
 
-              <dl className="grid grid-cols-2 gap-3 border border-[#2A2F2C] bg-[#0B0D0C] p-3.5 rounded-sm font-mono text-xs">
+              <dl className="surface-well grid grid-cols-2 gap-4 p-5 rounded-2xl">
                 <div>
-                  <dt className="text-[10px] text-[#8F968E] uppercase">Road Recall</dt>
-                  <dd className="text-base text-[#F3EFE6] font-semibold mt-0.5">
+                  <dt className="text-[11px] text-[#8F968E]">Road Recall</dt>
+                  <dd className="font-display text-2xl text-[#F3EFE6] font-medium mt-0.5 tabular-nums">
                     {(evaluation.recall * 100).toFixed(1)}%
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#8F968E] uppercase">Precision</dt>
-                  <dd className="text-base text-[#F3EFE6] font-semibold mt-0.5">
+                  <dt className="text-[11px] text-[#8F968E]">Precision</dt>
+                  <dd className="font-display text-2xl text-[#F3EFE6] font-medium mt-0.5 tabular-nums">
                     {(evaluation.precision * 100).toFixed(1)}%
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#8F968E] uppercase">Foreground IoU</dt>
-                  <dd className="text-base text-[#D99B26] font-semibold mt-0.5">
+                  <dt className="text-[11px] text-[#8F968E]">Foreground IoU</dt>
+                  <dd className="font-display text-2xl text-[#D99B26] font-medium mt-0.5 tabular-nums">
                     {(evaluation.iou * 100).toFixed(1)}%
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#8F968E] uppercase">Surviving Paths</dt>
-                  <dd className="text-base text-[#4DC49C] font-semibold mt-0.5">
+                  <dt className="text-[11px] text-[#8F968E]">Surviving Paths</dt>
+                  <dd className="font-display text-2xl text-[#4DC49C] font-medium mt-0.5 tabular-nums">
                     {evaluation.pair_test.connected_in_prediction} / {evaluation.pair_test.reference_pairs}
                   </dd>
                 </div>
@@ -302,23 +317,23 @@ export default function DashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
                 <Link
                   href="/explain"
-                  className="font-mono text-[#D99B26] hover:underline"
+                  className="font-medium text-[#D99B26] hover:underline"
                 >
-                  Run SegFormer on a tile
+                  Run SegFormer on a tile →
                 </Link>
                 <a
                   href={evaluation.source}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-mono text-[#8F968E] hover:text-[#F3EFE6] underline"
+                  className="text-[#8F968E] hover:text-[#F3EFE6] underline"
                 >
                   SpaceNet 3 ({evaluation.license})
                 </a>
               </div>
             </div>
           </div>
-        </section>
-      </div>
-    </div>
-  );
+                                                                </section>
+                                                              </div>
+                                                            </div>
+                                                            );
 }

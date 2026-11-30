@@ -217,37 +217,31 @@ export default function SimulatePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0F1110] px-5 py-6 text-[#F3EFE6] sm:px-8">
-      <div className="max-w-6xl mx-auto space-y-6">
-        <header className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[#2A2F2C] pb-4">
-          <div className="flex items-baseline gap-3">
-            <span className="font-mono text-xs text-[#D99B26]">03</span>
-            <h1 className="font-display text-2xl font-medium">Road closure planner</h1>
+    <div className="min-h-screen px-6 py-8 text-[#F3EFE6] sm:px-10">
+      <div className="max-w-6xl mx-auto space-y-7">
+        <header className="space-y-1.5">
+          <div className="text-xs font-medium text-[#D99B26]">Scenario Planner</div>
+          <div className="flex flex-wrap items-baseline justify-between gap-4">
+            <h1 className="font-display text-3xl sm:text-4xl font-medium">Road closure planner</h1>
+            <p className="text-[#8F968E] text-xs">
+              Compare baseline vs. disrupted journeys on the mapped drive graph
+            </p>
           </div>
-          <p className="text-[#8F968E] text-xs font-mono">
-            Compare baseline vs. disrupted journeys on the mapped drive graph
+          <p className="text-xs text-[#8F968E] max-w-3xl pt-1">
+            Click two junctions on the map to choose a start and destination, close a junction or apply terrain flood depth, and recompute routing. Travel times use assumed class speeds.
           </p>
         </header>
 
-        <div className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-4 text-xs text-[#C7C2B6] space-y-1.5">
-          <p>
-            Click two junctions on the map to choose a start and destination, then calculate the baseline trip. Close a junction on Road closures or apply a terrain water depth on Flood Sim, then recompute routing to measure detours.
-          </p>
-          <p className="text-[#8F968E]">
-            Travel times use assumed class speeds on an undirected road network.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1 bg-[#161918] p-1 rounded-sm border border-[#2A2F2C] w-fit">
+        <div className="surface-glass inline-flex flex-wrap items-center gap-1 p-1.5 rounded-full">
           {TABS.map(t => (
             <button
               key={t.id}
               type="button"
               disabled={loading || (tab === "flood" && isSyncing)}
               onClick={() => { setTab(t.id as Tab); setError(null); setUnavailable(null); }}
-              className={`px-3.5 py-1.5 rounded-sm text-xs transition-colors ${
+              className={`px-4 py-1.5 rounded-full text-xs transition-all ${
                 tab === t.id
-                  ? "bg-[#D99B26] text-[#0F1110] font-semibold"
+                  ? "bg-[#D99B26] text-[#0F1110] font-semibold shadow-sm"
                   : "text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
@@ -258,17 +252,17 @@ export default function SimulatePage() {
             type="button"
             disabled={loading}
             onClick={() => { reset(); setUnavailable(null); }}
-            className="px-3 py-1.5 rounded-sm text-xs font-mono text-[#8F968E] hover:text-[#F3EFE6] border-l border-[#2A2F2C] ml-1 pl-3"
+            className="px-4 py-1.5 rounded-full text-xs text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#F3EFE6]/[0.06] transition-colors"
           >
             Reset
           </button>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-1 space-y-4">
+        <div className="grid lg:grid-cols-3 gap-6 items-start">
+          <div className="lg:col-span-1 space-y-5">
             {(tab === "ablate" || tab === "traffic") && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5">
-                <h2 className="font-mono font-semibold mb-4 text-xs uppercase tracking-widest text-[#8F968E]">
+              <div className="surface-glass rounded-3xl p-6">
+                <h2 className="text-xs font-medium mb-4 text-[#8F968E]">
                   Junctions to close
                 </h2>
 
@@ -279,7 +273,7 @@ export default function SimulatePage() {
                       <input
                         type="range" min={1} max={10} value={cascadeDepth}
                         onChange={e => setCascadeDepth(+e.target.value)}
-                        className="flex-1 accent-[#D99B26]"
+                        className="flex-1"
                       />
                       <span className="font-mono text-[#F3EFE6] w-6 text-center">{cascadeDepth}</span>
                     </div>
@@ -289,7 +283,7 @@ export default function SimulatePage() {
                 <div>
                   <label className="text-xs text-[#8F968E] mb-2 block">Or enter node IDs manually (comma-separated)</label>
                   <textarea
-                    className="w-full bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm p-3 text-xs font-mono text-[#F3EFE6] resize-none h-20 focus:outline-none focus:border-[#D99B26]"
+                    className="surface-well w-full rounded-2xl p-3.5 text-xs font-mono text-[#F3EFE6] resize-none h-20 focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50"
                     placeholder="Click a junction on the map"
                     value={selectedNodes.join(", ")}
                     onChange={e => setSelectedNodes(e.target.value.split(",").map(s => s.trim()).filter(Boolean))}
@@ -299,10 +293,10 @@ export default function SimulatePage() {
             )}
 
             {tab === "traffic" && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5 space-y-3">
-                <h2 className="font-mono font-semibold text-xs uppercase tracking-widest text-[#8F968E]">OD survey data</h2>
+              <div className="surface-glass rounded-3xl p-6 space-y-3.5">
+                <h2 className="text-xs font-medium text-[#8F968E]">OD survey data</h2>
                 {trafficData?.available ? (
-                  <div className="rounded-sm border border-[#2E9B77]/40 bg-[#2E9B77]/10 p-3 text-xs space-y-1">
+                  <div className="rounded-2xl bg-[#2E9B77]/12 p-4 text-xs space-y-1">
                     <p className="font-semibold text-[#4DC49C]">Validated survey installed</p>
                     <p>{trafficData.total_daily_trips?.toLocaleString()} daily trips across {trafficData.positive_od_pairs?.toLocaleString()} positive OD pairs.</p>
                     <p className="text-[#8F968E]">{trafficData.source ?? "Source metadata missing"}{trafficData.survey_year ? ` · ${trafficData.survey_year}` : ""}</p>
@@ -318,23 +312,23 @@ export default function SimulatePage() {
 
                 <label className="block text-xs text-[#C7C2B6]">
                   CSV file
-                  <input type="file" accept=".csv,text/csv" disabled={loading} onChange={e => setTrafficFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-xs text-[#8F968E]" />
+                  <input type="file" accept=".csv,text/csv" disabled={loading} onChange={e => setTrafficFile(e.target.files?.[0] ?? null)} className="mt-1.5 block w-full text-xs text-[#8F968E]" />
                 </label>
                 <label className="block text-xs text-[#C7C2B6]">
                   Published source or survey description
-                  <input value={trafficSource} onChange={e => setTrafficSource(e.target.value)} placeholder="e.g. Household Travel Survey 2025" className="mt-1 w-full rounded-sm bg-[#0B0D0C] border border-[#2A2F2C] px-3 py-2 text-xs text-[#F3EFE6]" />
+                  <input value={trafficSource} onChange={e => setTrafficSource(e.target.value)} placeholder="e.g. Household Travel Survey 2025" className="surface-well mt-1.5 w-full rounded-2xl px-3.5 py-2.5 text-xs text-[#F3EFE6] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50" />
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <label className="text-xs text-[#C7C2B6]">
                     Survey year
-                    <input type="number" min={1900} max={new Date().getFullYear() + 1} value={trafficYear} onChange={e => setTrafficYear(Number(e.target.value))} className="mt-1 w-full rounded-sm bg-[#0B0D0C] border border-[#2A2F2C] px-3 py-2 text-xs text-[#F3EFE6]" />
+                    <input type="number" min={1900} max={new Date().getFullYear() + 1} value={trafficYear} onChange={e => setTrafficYear(Number(e.target.value))} className="surface-well mt-1.5 w-full rounded-2xl px-3.5 py-2.5 text-xs text-[#F3EFE6] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50" />
                   </label>
                   <label className="text-xs text-[#C7C2B6]">
                     Licence (optional)
-                    <input value={trafficLicense} onChange={e => setTrafficLicense(e.target.value)} placeholder="Open data / research" className="mt-1 w-full rounded-sm bg-[#0B0D0C] border border-[#2A2F2C] px-3 py-2 text-xs text-[#F3EFE6]" />
+                    <input value={trafficLicense} onChange={e => setTrafficLicense(e.target.value)} placeholder="Open data / research" className="surface-well mt-1.5 w-full rounded-2xl px-3.5 py-2.5 text-xs text-[#F3EFE6] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50" />
                   </label>
                 </div>
-                <p className="text-[10px] text-[#8F968E]">Required columns: origin_lat, origin_lon, dest_lat, dest_lon, daily_trips (WGS84).</p>
+                <p className="text-[11px] text-[#8F968E]">Required columns: origin_lat, origin_lon, dest_lat, dest_lon, daily_trips (WGS84).</p>
                 <a
                   download="od_matrix_template.csv"
                   href={"data:text/csv;charset=utf-8," + encodeURIComponent("origin_zone,dest_zone,origin_lat,origin_lon,dest_lat,dest_lon,daily_trips\n")}
@@ -346,26 +340,26 @@ export default function SimulatePage() {
                   type="button"
                   disabled={loading || !trafficFile || !trafficSource.trim()}
                   onClick={handleTrafficUpload}
-                  className="w-full rounded-sm border border-[#D99B26]/50 px-3 py-2 text-xs font-mono text-[#D99B26] hover:bg-[#D99B26]/10 disabled:opacity-40"
+                  className="w-full rounded-full bg-[#D99B26]/14 px-4 py-2 text-xs font-medium text-[#D99B26] hover:bg-[#D99B26]/22 disabled:opacity-40 transition-colors"
                 >
                   Validate and install survey
                 </button>
                 {(!trafficFile || !trafficSource.trim()) && (
-                  <p className="text-[11px] font-mono text-[#8F968E]">
+                  <p className="text-[11px] text-[#8F968E]">
                     {!trafficFile
                       ? "Select a WGS84 OD CSV file above first."
                       : "Enter a published source or survey description above to enable install."}
                   </p>
                 )}
                 {!trafficData?.available && (
-                  <p className="text-[11px] text-[#E09F3E] border-t border-[#2A2F2C] pt-2">
-                    Model Traffic Impact requires an installed OD CSV (it refuses synthetic commuter data). Click below to inspect missing-artifact details or install a CSV above.
+                  <p className="text-[11px] text-[#E09F3E] pt-1">
+                    Model Traffic Impact requires an installed OD CSV (it refuses synthetic commuter data).
                   </p>
                 )}
                 {(() => {
                   const closureCount = new Set([...selectedNodes, ...(ablation?.ablated_nodes ?? []), ...(flood?.ablated_nodes ?? [])]).size;
                   return closureCount > 0 ? (
-                    <p className="text-[11px] font-mono text-[#4DC49C] border-t border-[#2A2F2C] pt-2">
+                    <p className="text-[11px] font-mono text-[#4DC49C] pt-1">
                       Closure set ready: {closureCount.toLocaleString()} junction(s) queued.
                     </p>
                   ) : null;
@@ -374,28 +368,28 @@ export default function SimulatePage() {
             )}
 
             {tab === "scenarios" && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5 space-y-4">
-                <h2 className="font-mono font-semibold text-xs uppercase tracking-widest text-[#8F968E]">
+              <div className="surface-glass rounded-3xl p-6 space-y-4">
+                <h2 className="text-xs font-medium text-[#8F968E]">
                   Scenario &amp; strategy setup
                 </h2>
                 <div>
                   <div className="flex justify-between items-center mb-2">
-                    <span className="font-mono text-[11px] text-[#8F968E] uppercase tracking-wider">Top-N benchmark size</span>
-                    <span className="text-sm font-bold text-[#D99B26] font-mono">{compareTopN} nodes</span>
+                    <span className="text-xs text-[#8F968E]">Top-N benchmark size</span>
+                    <span className="text-sm font-semibold text-[#D99B26] font-mono">{compareTopN} nodes</span>
                   </div>
                   <input
                     type="range" min={3} max={15} step={1}
                     value={compareTopN}
                     onChange={e => setCompareTopN(Number(e.target.value))}
-                    className="w-full accent-[#D99B26] cursor-pointer"
+                    className="w-full cursor-pointer"
                   />
-                  <p className="mt-1.5 text-xs text-[#8F968E]">
+                  <p className="mt-2 text-xs text-[#8F968E]">
                     Compares top-{compareTopN} Betweenness chokepoints, Degree hubs, and Random failure alongside your active map scenarios.
                   </p>
                 </div>
 
-                <div className="border-t border-[#2A2F2C] pt-3 space-y-1.5 text-xs">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">Queued custom scenarios</div>
+                <div className="surface-well rounded-2xl p-4 space-y-1.5 text-xs">
+                  <div className="text-[11px] text-[#8F968E]">Queued custom scenarios</div>
                   <div className="font-mono text-[#C7C2B6]">· Baseline (0 closures)</div>
                   {(ablation?.ablated_nodes?.length || selectedNodes.length) > 0 && (
                     <div className="font-mono text-[#D99B26]">
@@ -409,7 +403,7 @@ export default function SimulatePage() {
                   )}
                   {!ablation?.ablated_nodes?.length && !selectedNodes.length && !(flood?.ablated_nodes?.length) && (
                     <p className="text-[#8F968E]">
-                      No manual closures or flood active yet. Add closures on Road closures / Flood Sim to compare them against Baseline, or run the Top-N benchmark now.
+                      No manual closures or flood active yet. Add closures on Road closures / Flood Sim or run the Top-N benchmark now.
                     </p>
                   )}
                 </div>
@@ -417,15 +411,15 @@ export default function SimulatePage() {
             )}
 
             {tab === "route" && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5">
-                <h2 className="font-mono font-semibold mb-4 text-xs uppercase tracking-widest text-[#8F968E]">
+              <div className="surface-glass rounded-3xl p-6">
+                <h2 className="font-medium mb-4 text-xs text-[#8F968E]">
                   Route Endpoints
                 </h2>
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs text-[#8F968E] mb-1 block">Start: click the map first, or enter a junction ID</label>
+                    <label className="text-xs text-[#8F968E] mb-1.5 block">Start: click the map first, or enter a junction ID</label>
                     <input
-                      className="w-full bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm px-3 py-2 text-sm font-mono text-[#F3EFE6] focus:outline-none focus:border-[#D99B26]"
+                      className="surface-well w-full rounded-2xl px-4 py-2.5 text-sm font-mono text-[#F3EFE6] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50"
                       placeholder="Choose a start"
                       aria-label="Start junction"
                       disabled={loading}
@@ -434,9 +428,9 @@ export default function SimulatePage() {
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-[#8F968E] mb-1 block">Destination: click the map again, or enter a junction ID</label>
+                    <label className="text-xs text-[#8F968E] mb-1.5 block">Destination: click the map again, or enter a junction ID</label>
                     <input
-                      className="w-full bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm px-3 py-2 text-sm font-mono text-[#F3EFE6] focus:outline-none focus:border-[#D99B26]"
+                      className="surface-well w-full rounded-2xl px-4 py-2.5 text-sm font-mono text-[#F3EFE6] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50"
                       placeholder="Choose a destination"
                       aria-label="Destination junction"
                       disabled={loading}
@@ -452,7 +446,7 @@ export default function SimulatePage() {
                       aria-label="Healthcare destination"
                       value=""
                       disabled={loading || !graphGeojson}
-                      className="mt-1 w-full rounded-sm bg-[#0B0D0C] border border-[#2A2F2C] p-2 text-sm text-[#F3EFE6]"
+                      className="surface-well mt-1.5 w-full rounded-2xl px-3.5 py-2.5 text-sm text-[#F3EFE6]"
                       onChange={e => {
                         if (!e.target.value) return;
                         const site = facilities[Number(e.target.value)];
@@ -463,14 +457,14 @@ export default function SimulatePage() {
                       <option value="">Choose a hospital or clinic</option>
                       {facilities.map((site, i) => <option key={i} value={i}>{site.name} ({site.amenity})</option>)}
                     </select>
-                    {facilityName && <span className="mt-1 block text-[#4DC49C]">Destination near {facilityName}. Verify entrance and availability.</span>}
+                    {facilityName && <span className="mt-1.5 block text-[#4DC49C]">Destination near {facilityName}. Verify entrance and availability.</span>}
                   </label>
                 ) : (
                   <button
                     type="button"
                     disabled={loading}
                     onClick={loadDestinations}
-                    className="mt-4 rounded-sm border border-[#2E9B77]/50 px-3 py-2 text-xs font-mono text-[#4DC49C] hover:bg-[#2E9B77]/10"
+                    className="mt-4 rounded-full bg-[#2E9B77]/14 px-4 py-2 text-xs font-medium text-[#4DC49C] hover:bg-[#2E9B77]/22 transition-colors"
                   >
                     Choose a hospital or clinic
                   </button>
@@ -479,8 +473,8 @@ export default function SimulatePage() {
             )}
 
             {tab === "flood" && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5">
-                <h2 className="font-mono font-semibold text-xs uppercase tracking-widest text-[#8F968E] mb-4">
+              <div className="surface-glass rounded-3xl p-6">
+                <h2 className="text-xs font-medium text-[#8F968E] mb-4">
                   Water depth (m)
                 </h2>
                 {depthBounds && (
@@ -492,21 +486,21 @@ export default function SimulatePage() {
                     step={0.5}
                     value={waterDepth ?? flood?.water_depth_m ?? 0}
                     onChange={e => { setWaterDepth(+e.target.value); setFlood(null); setRoute(null); }}
-                    className="w-full accent-[#5EA8C8]"
+                    className="w-full"
                   />
                 )}
-                <p className="mt-2 font-mono text-lg text-[#F3EFE6]">
+                <p className="mt-3 font-display text-3xl font-medium text-[#F3EFE6]">
                   {waterDepth ?? flood?.water_depth_m ?? "Reading terrain..."} {depthBounds && "m"}
                 </p>
-                <p className="mt-3 text-xs text-[#8F968E]">
+                <p className="mt-3 text-xs text-[#8F968E] leading-relaxed">
                   Depth is measured from the lowest sampled terrain in this area. The model closes junctions below the resulting level surface.
                 </p>
               </div>
             )}
 
             {tab === "route" && (
-              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5 space-y-4">
-                <h2 className="font-mono font-semibold text-xs uppercase tracking-widest text-[#8F968E]">
+              <div className="surface-glass rounded-3xl p-6 space-y-4">
+                <h2 className="text-xs font-medium text-[#8F968E]">
                   Candidate meeting points
                 </h2>
                 <p className="text-xs text-[#8F968E]">
@@ -515,14 +509,14 @@ export default function SimulatePage() {
 
                 <div>
                   <div className="flex justify-between items-center mb-2">
-                    <span className="font-mono text-[11px] text-[#8F968E] uppercase tracking-wider">Number of Camps</span>
+                    <span className="text-xs text-[#8F968E]">Number of Camps</span>
                     <span className="text-sm font-bold text-[#D99B26] font-mono">{numCamps}</span>
                   </div>
                   <input
                     type="range" min={1} max={10} step={1}
                     value={numCamps}
                     onChange={(e) => { setNumCamps(Number(e.target.value)); setRelief(null); }}
-                    className="w-full accent-[#D99B26] cursor-pointer"
+                    className="w-full cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] font-mono text-[#636B63] mt-1">
                     <span>1</span><span>5</span><span>10</span>
@@ -533,18 +527,18 @@ export default function SimulatePage() {
                   type="button"
                   disabled={loading}
                   onClick={() => handleRelief()}
-                  className="rounded-sm border border-[#2A2F2C] bg-[#1E2320] px-3 py-2 text-xs text-[#F3EFE6] hover:border-[#8F968E]"
+                  className="rounded-full bg-[#F3EFE6]/[0.07] px-4 py-2 text-xs text-[#F3EFE6] hover:bg-[#F3EFE6]/[0.12] transition-colors"
                 >
                   Find meeting points
                 </button>
 
                 {relief?.camps && relief.camps.length > 0 && (
                   <div>
-                    <div className="font-mono text-[10px] uppercase tracking-widest text-[#8F968E] mb-2">Catchment Zone Legend</div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="text-[11px] text-[#8F968E] mb-2">Catchment Zone Legend</div>
+                    <div className="flex flex-wrap gap-2.5">
                       {["#2E9B77","#D99B26","#D9534F","#5EA8C8","#8C7A5B","#4E8A78","#B87E28","#9E5649","#52796F","#A38B59"].slice(0, relief.camps.length).map((color, i) => (
                         <div key={i} className="flex items-center gap-1.5">
-                          <div className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: color }} />
+                          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} />
                           <span className="font-mono text-[10px] text-[#C7C2B6]">Camp {i + 1}</span>
                         </div>
                       ))}
@@ -553,7 +547,7 @@ export default function SimulatePage() {
                 )}
 
                 {(ablation || flood) && (
-                  <div className="px-3 py-2 bg-[#D99B26]/10 border border-[#D99B26]/30 rounded-sm text-xs text-[#E09F3E] font-mono">
+                  <div className="px-4 py-2.5 bg-[#D99B26]/12 rounded-2xl text-xs text-[#E09F3E] font-mono">
                     Active scenario: {new Set([...(ablation?.ablated_nodes ?? []), ...(flood?.ablated_nodes ?? [])]).size.toLocaleString()} nodes closed or flooded.
                   </div>
                 )}
@@ -570,7 +564,7 @@ export default function SimulatePage() {
                   return handleScenarios();
                 }}
                 disabled={loading || !graphGeojson || (tab === "route" && (!srcNode || !tgtNode || srcNode === tgtNode))}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#D99B26] text-[#0F1110] font-semibold text-sm rounded-sm hover:bg-[#E5AC3B] transition-colors disabled:opacity-45"
+                className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-[#D99B26] text-[#0F1110] font-semibold text-sm rounded-full hover:bg-[#E5AC3B] transition-all disabled:opacity-45 shadow-[0_8px_24px_-6px_rgba(217,155,38,0.5)]"
               >
                 {loading && <span className="w-4 h-4 border-2 border-[#0F1110]/30 border-t-[#0F1110] rounded-full animate-spin" />}
                 {loading ? "Running..." : TAB_ACTIONS[tab]}
@@ -580,7 +574,7 @@ export default function SimulatePage() {
             {unavailable && <DataUnavailablePanel error={unavailable} />}
 
             {error && !unavailable && (
-              <div className="bg-[#D9534F]/10 border border-[#D9534F]/35 rounded-sm p-4 text-[#F28B88] text-xs">
+              <div className="surface-glass bg-[#D9534F]/12 rounded-3xl p-4 text-[#F28B88] text-xs">
                 {error}
               </div>
             )}
@@ -618,7 +612,7 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
 
   return (
     <div className="space-y-4">
-      <div className={`h-[400px] w-full rounded-sm overflow-hidden border border-[#2A2F2C] relative bg-[#161918] ${tab === "scenarios" ? "hidden" : ""}`}>
+      <div className={`h-[410px] w-full rounded-3xl overflow-hidden relative bg-[#0B0D0C] shadow-[0_18px_48px_-14px_rgba(0,0,0,0.6)] ${tab === "scenarios" ? "hidden" : ""}`}>
         {graphGeojson ? (
           <RoadMap
             centrality={null}
@@ -639,12 +633,12 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
           />
         ) : (
           <div className="w-full h-full p-6 flex flex-col justify-between animate-pulse bg-[#0F1110]">
-            <div className="h-4 w-36 bg-[#1E2320] rounded-sm" />
-            <div className="h-2.5 w-52 mx-auto bg-[#1E2320] rounded-sm" />
-            <div className="h-4 w-44 bg-[#1E2320] rounded-sm" />
+            <div className="h-4 w-36 bg-[#1E2320] rounded-full" />
+            <div className="h-2.5 w-52 mx-auto bg-[#1E2320] rounded-full" />
+            <div className="h-4 w-44 bg-[#1E2320] rounded-full" />
           </div>
         )}
-        <div className="absolute bottom-3 left-3 z-[1000] bg-[#161918] border border-[#2A2F2C] px-2.5 py-1.5 rounded-sm font-mono text-[11px] text-[#F3EFE6] pointer-events-none">
+        <div className="surface-glass absolute bottom-3 left-3 z-[1000] px-4 py-1.5 rounded-full text-xs text-[#F3EFE6] pointer-events-none">
           {tab === "route"
             ? "Click map to set Start / Destination."
             : tab === "flood" ? "Blue markers indicate exposed junctions." : "Click a junction to add a closure."}
@@ -658,11 +652,11 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
         <ScenariosResults scenarios={scenarios} ablateCompare={ablateCompare} />
       )}
       {tab === "flood" && flood && (
-        <div className="bg-[#161918] border border-[#5EA8C8]/40 rounded-sm p-5 relative">
+        <div className="surface-glass rounded-3xl p-6 relative" style={{ backgroundImage: "radial-gradient(circle at 90% 10%, rgba(94,168,200,0.12), transparent 55%)" }}>
           {isSyncing && (
-            <span className="absolute top-4 right-4 font-mono text-[10px] text-[#7CC2DF]">Updating...</span>
+            <span className="absolute top-5 right-5 font-mono text-[10px] text-[#7CC2DF]">Updating...</span>
           )}
-          <h3 className="font-display font-medium text-lg text-[#7CC2DF] mb-2">Flood Exposure Active</h3>
+          <h3 className="font-display font-medium text-xl text-[#7CC2DF] mb-2">Flood Exposure Active</h3>
           <p className="text-sm text-[#C7C2B6]">
             Water depth: <span className="text-[#F3EFE6] font-mono">{flood.water_depth_m}m</span> above lowest sampled terrain.{" "}
             <span className="text-[#F28B88] font-mono font-semibold">{flood.ablated_nodes.length}</span> junctions closed.
@@ -677,8 +671,8 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
         </div>
       )}
       {tab === "route" && relief && (
-        <div className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-4 space-y-1 text-xs">
-          <h3 className="font-mono uppercase tracking-wider text-[#8F968E] mb-2">Meeting-point catchments</h3>
+        <div className="surface-glass rounded-3xl p-5 space-y-1 text-xs">
+          <h3 className="font-medium text-[#8F968E] mb-2">Meeting-point catchments</h3>
           {relief.camps.map((camp: { id: string; node_count: number }, i: number) => (
             <p key={camp.id} className="font-mono text-[#F3EFE6]">
               Site {i + 1} · {camp.node_count.toLocaleString()} junctions
@@ -688,7 +682,7 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
       )}
       {tab === "traffic" && trafficImpact && <TrafficImpactResults data={trafficImpact} />}
       {!ablation && !cascade && !route && !scenarios && !ablateCompare && !flood && !relief && !trafficImpact && (
-        <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-8 text-center">
+        <div className="surface-well rounded-3xl p-8 text-center">
           <p className="text-[#8F968E] text-sm">
             {tab === "traffic"
               ? "Install an OD survey CSV on the left, optionally pick closed junctions on the map, and click Model Traffic Impact."
@@ -708,8 +702,8 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
 
 function AblationResults({ result }: { result: AblationResponse & { data_provenance?: any } }) {
   return (
-    <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-2 text-sm">
-      <h3 className="font-semibold text-[#F3EFE6]">Network after selected closures</h3>
+    <section className="surface-glass rounded-3xl p-6 space-y-2 text-sm">
+      <h3 className="font-medium text-[#F3EFE6]">Network after selected closures</h3>
       <p className="text-[#C7C2B6]">
         {result.ablated_nodes.length} junctions closed. Connected groups changed from {result.baseline_metrics.num_components} to {result.perturbed_metrics.num_components}.
       </p>
@@ -723,7 +717,7 @@ function AblationResults({ result }: { result: AblationResponse & { data_provena
 
 function CascadeResults({ result }: { result: { cascade_steps: CascadeStep[] } }) {
   return (
-    <details className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 text-sm">
+    <details className="surface-glass rounded-3xl p-6 text-sm">
       <summary className="cursor-pointer font-mono text-xs text-[#D99B26]">
         Modeled cascade · {result.cascade_steps.length} iterations
       </summary>
@@ -739,9 +733,9 @@ function CascadeResults({ result }: { result: { cascade_steps: CascadeStep[] } }
 
 function RouteResults({ result, activeRoute, setActiveRoute }: { result: any; activeRoute: string; setActiveRoute: (s: string) => void }) {
   return (
-    <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-4">
-      <h3 className="font-display font-medium text-lg text-[#F3EFE6]">Journey comparison</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <section className="surface-glass rounded-3xl p-6 space-y-4">
+      <h3 className="font-display font-medium text-xl text-[#F3EFE6]">Journey comparison</h3>
+      <div className="grid gap-3.5 sm:grid-cols-2">
         <RouteCard title="Baseline" route={result.baseline} color="#4DC49C" />
         {result.rerouted && <RouteCard title="With closures" route={result.rerouted} color="#D99B26" />}
       </div>
@@ -758,7 +752,7 @@ function RouteResults({ result, activeRoute, setActiveRoute }: { result: any; ac
       {result.rerouted?.alternatives?.length > 0 && (
         <label className="flex items-center gap-2 text-xs text-[#C7C2B6]">
           <span>Map route</span>
-          <select className="bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm px-2 py-1 text-xs" value={activeRoute} onChange={e => setActiveRoute(e.target.value)}>
+          <select className="surface-well rounded-full px-3.5 py-1.5 text-xs" value={activeRoute} onChange={e => setActiveRoute(e.target.value)}>
             <option value="optimal">Fastest modeled route</option>
             {result.rerouted.alternatives.map((_: unknown, i: number) => (
               <option key={i} value={`alt${i + 1}`}>Alternative {i + 1}</option>
@@ -773,8 +767,8 @@ function RouteResults({ result, activeRoute, setActiveRoute }: { result: any; ac
 
 function RouteCard({ title, route, color }: { title: string; route: any; color: string }) {
   return (
-    <div className="bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm p-4">
-      <h3 className="font-mono text-xs uppercase tracking-wider mb-3" style={{ color }}>{title}</h3>
+    <div className="surface-well rounded-2xl p-4">
+      <h3 className="text-xs font-medium mb-3" style={{ color }}>{title}</h3>
       {route.reachable ? (
         <div className="space-y-1.5 text-xs">
           <div><span className="text-[#8F968E]">Distance: </span><span className="font-mono text-[#F3EFE6]">{formatDistance(route.distance_m)}</span></div>
@@ -803,11 +797,11 @@ function ScenariosResults({
   const winnerLabel = ablateCompare?.strategies.find(s => s.winner_label)?.winner_label;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {ablateCompare && (
-        <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-3 text-sm">
+        <section className="surface-glass rounded-3xl p-6 space-y-4 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="font-display font-medium text-lg text-[#F3EFE6]">
+            <h3 className="font-display font-medium text-xl text-[#F3EFE6]">
               Strategy Benchmark (Top {ablateCompare.top_n} Nodes)
             </h3>
             {ablateCompare.baseline_avg_path != null && (
@@ -820,17 +814,17 @@ function ScenariosResults({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#2A2F2C] font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">
-                  <th className="py-2 pr-3">Strategy</th>
-                  <th className="py-2 px-3">Removed</th>
-                  <th className="py-2 px-3">Resilience Index</th>
-                  <th className="py-2 px-3">Mean Trip</th>
-                  <th className="py-2 pl-3">Groups</th>
+                <tr className="border-b border-[#F3EFE6]/[0.06] text-[11px] text-[#8F968E]">
+                  <th className="py-2 pr-3 font-medium">Strategy</th>
+                  <th className="py-2 px-3 font-medium">Removed</th>
+                  <th className="py-2 px-3 font-medium">Resilience Index</th>
+                  <th className="py-2 px-3 font-medium">Mean Trip</th>
+                  <th className="py-2 pl-3 font-medium">Groups</th>
                 </tr>
               </thead>
               <tbody>
                 {ablateCompare.strategies.map((s) => (
-                  <tr key={s.strategy} className="border-b border-[#2A2F2C]/60">
+                  <tr key={s.strategy} className="border-b border-[#F3EFE6]/[0.04]">
                     <td className="py-2.5 pr-3 font-medium text-[#F3EFE6]">{s.strategy}</td>
                     <td className="py-2.5 px-3 font-mono text-[#C7C2B6]">{s.nodes_removed}</td>
                     <td className="py-2.5 px-3 font-mono text-[#D99B26]">
@@ -847,7 +841,7 @@ function ScenariosResults({
           </div>
 
           {winnerLabel && (
-            <p className="rounded-sm border border-[#D99B26]/35 bg-[#D99B26]/10 px-3 py-2 font-mono text-xs text-[#E09F3E]">
+            <p className="rounded-2xl bg-[#D99B26]/12 px-4 py-2.5 font-mono text-xs text-[#E09F3E]">
               {winnerLabel}
             </p>
           )}
@@ -856,23 +850,23 @@ function ScenariosResults({
       )}
 
       {rows.length > 0 && (
-        <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-3 text-sm">
-          <h3 className="font-display font-medium text-lg text-[#F3EFE6]">Custom Map Scenarios</h3>
+        <section className="surface-glass rounded-3xl p-6 space-y-4 text-sm">
+          <h3 className="font-display font-medium text-xl text-[#F3EFE6]">Custom Map Scenarios</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#2A2F2C] font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">
-                  <th className="py-2 pr-3">Scenario</th>
-                  <th className="py-2 px-3">Closures</th>
-                  <th className="py-2 px-3">LCC Share</th>
-                  <th className="py-2 px-3">Groups</th>
-                  <th className="py-2 px-3">RI</th>
-                  <th className="py-2 pl-3">Mean Trip</th>
+                <tr className="border-b border-[#F3EFE6]/[0.06] text-[11px] text-[#8F968E]">
+                  <th className="py-2 pr-3 font-medium">Scenario</th>
+                  <th className="py-2 px-3 font-medium">Closures</th>
+                  <th className="py-2 px-3 font-medium">LCC Share</th>
+                  <th className="py-2 px-3 font-medium">Groups</th>
+                  <th className="py-2 px-3 font-medium">RI</th>
+                  <th className="py-2 pl-3 font-medium">Mean Trip</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.name} className="border-b border-[#2A2F2C]/60">
+                  <tr key={row.name} className="border-b border-[#F3EFE6]/[0.04]">
                     <td className="py-2.5 pr-3">
                       <div className="font-medium text-[#F3EFE6]">{row.name}</div>
                       <div className="text-[11px] text-[#8F968E]">{row.description}</div>
@@ -925,7 +919,7 @@ const TAB_ACTIONS: Record<Tab, string> = {
 
 function TrafficImpactResults({ data }: { data: TrafficImpactResponse }) {
   return (
-    <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-2 text-sm">
+    <section className="surface-glass rounded-3xl p-6 space-y-2 text-sm">
       <h3 className="font-semibold text-[#F3EFE6]">Daily trips in the supplied OD survey</h3>
       <p className="text-[#C7C2B6]">
         {data.delayed_daily_trips.toLocaleString()} trips delayed · {data.severed_daily_trips.toLocaleString()} trips lose their route.

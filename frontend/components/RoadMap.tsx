@@ -279,16 +279,16 @@ export default function RoadMap({
       </MapContainer>
 
       {/* Theme Switcher */}
-      <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 1000 }} className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-1 flex gap-1 font-mono">
+      <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 1000 }} className="surface-glass rounded-full p-1 flex gap-1 font-mono">
         {(["dark", "light", "satellite"] as const).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTheme(t)}
-            className={`px-2 py-1 rounded-sm text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+            className={`px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider transition-colors ${
               theme === t
                 ? "bg-[#D99B26] text-[#0F1110]"
-                : "text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#1E2320]"
+                : "text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#F3EFE6]/[0.06]"
             }`}
           >
             {t}
@@ -297,10 +297,10 @@ export default function RoadMap({
         <button
           type="button"
           onClick={() => setTheme("bhuvan")}
-          className={`px-2 py-1 rounded-sm text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+          className={`px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider transition-colors ${
             theme === "bhuvan"
               ? "bg-[#D99B26] text-[#0F1110]"
-              : "text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#1E2320]"
+              : "text-[#8F968E] hover:text-[#F3EFE6] hover:bg-[#F3EFE6]/[0.06]"
           }`}
         >
           Road classes
@@ -310,8 +310,8 @@ export default function RoadMap({
       {/* Road Class Legend */}
       {theme === "bhuvan" && (
         <div
-          style={{ position: "absolute", bottom: "24px", left: "12px", zIndex: 1000, minWidth: "210px" }}
-          className="bg-[#161918] border border-[#D99B26]/50 rounded-sm p-3"
+          style={{ position: "absolute", bottom: "24px", left: "12px", zIndex: 1000, minWidth: "215px" }}
+          className="surface-glass rounded-3xl p-4"
         >
           <div className="font-mono text-[10px] text-[#D99B26] font-semibold tracking-wider uppercase mb-2">
             OpenStreetMap road classes
@@ -470,7 +470,7 @@ function ArticulationLayer({ centrality, graphGeojson }: { centrality: Criticali
 
 function HospitalLayer({ hospitals }: { hospitals: HospitalAccessibility }) {
   const hospitalIcon = L.divIcon({
-    html: `<div style="width:22px;height:22px;background:#2E9B77;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;">H</div>`,
+    html: `<div style="width:22px;height:22px;background:#2E9B77;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;box-shadow:0 2px 8px rgba(0,0,0,0.4);">H</div>`,
     className: "",
     iconSize: [22, 22],
     iconAnchor: [11, 11],
@@ -506,7 +506,7 @@ function EmergencyLayer({ emergencyServices, graphGeojson }: { emergencyServices
       bg = "#5EA8C8";
     }
     return L.divIcon({
-      html: `<div style="width:22px;height:22px;background:${bg};border-radius:2px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;">${code}</div>`,
+      html: `<div style="width:22px;height:22px;background:${bg};border-radius:9999px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;box-shadow:0 2px 8px rgba(0,0,0,0.4);">${code}</div>`,
       className: "",
       iconSize: [22, 22],
       iconAnchor: [11, 11],
@@ -783,7 +783,7 @@ function GraphNodesLayer({
   return (
     <div
       style={{ position: "absolute", top: "12px", left: "56px", zIndex: 1000 }}
-      className="bg-[#161918] border border-[#2A2F2C] rounded-sm px-2.5 py-1 font-mono text-[10px] text-[#C7C2B6] pointer-events-none"
+      className="surface-glass rounded-full px-3.5 py-1 font-mono text-[10px] text-[#C7C2B6] pointer-events-none"
     >
       NODES: DEG &ge; {minDegree} ({visibleCount.toLocaleString()} / {totalNodes.toLocaleString()}) · ZOOM IN FOR ALL
     </div>
@@ -977,7 +977,7 @@ function NodeMarker({ nodeId, label, color, graphGeojson }: { nodeId: string, la
   const [lon, lat] = f.geometry.coordinates;
 
   const icon = L.divIcon({
-    html: `<div style="width:26px;height:26px;background:${color};border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:#0F1110;border:2px solid #F3EFE6;">${label}</div>`,
+    html: `<div style="width:26px;height:26px;background:${color};border-radius:9999px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;color:#0F1110;border:2px solid #F3EFE6;box-shadow:0 3px 10px rgba(0,0,0,0.45);">${label}</div>`,
     className: "",
     iconSize: [26, 26],
     iconAnchor: [13, 13],
@@ -1046,10 +1046,10 @@ function FloodLayer({ floodNodes, graphGeojson }: { floodNodes: string[], graphG
 
 function ReliefCampLayer({ reliefCamps }: { reliefCamps: Array<{ id: string; lat: number; lng: number }> }) {
   const getCampIcon = (idx: number) => L.divIcon({
-    html: `<div style="width:24px;height:20px;background:#2E9B77;border-radius:2px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;">C${idx + 1}</div>`,
+    html: `<div style="padding:0 7px;height:22px;background:#2E9B77;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;color:#0F1110;border:1.5px solid #F3EFE6;box-shadow:0 2px 8px rgba(0,0,0,0.4);">C${idx + 1}</div>`,
     className: "",
-    iconSize: [24, 20],
-    iconAnchor: [12, 10],
+    iconSize: [28, 22],
+    iconAnchor: [14, 11],
   });
 
   return (
@@ -1120,7 +1120,7 @@ function CascadeLayer({ cascadeSteps, graphGeojson }: { cascadeSteps: any[], gra
 
   return (
     <>
-      <div style={{ position: 'absolute', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 1000 }} className="bg-[#161918] border border-[#2A2F2C] rounded-sm px-3 py-1 text-xs font-mono text-[#F3EFE6] flex items-center gap-2">
+      <div style={{ position: 'absolute', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 1000 }} className="bg-[#161918]/90 backdrop-blur-md border border-[#F3EFE6]/[0.1] rounded-full px-4 py-1.5 text-xs font-mono text-[#F3EFE6] flex items-center gap-2 shadow-lg">
         <span className="w-2 h-2 rounded-full bg-[#D99B26] animate-pulse"></span>
         <span>Cascade Step: <span className="text-[#D99B26] font-bold">{currentStep.iteration + 1}</span> / {cascadeSteps.length}</span>
       </div>

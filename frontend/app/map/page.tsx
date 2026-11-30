@@ -207,22 +207,22 @@ export default function MapPage() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-[#0F1110] text-[#F3EFE6]">
-      <div className="flex items-center gap-3 px-4 py-2.5 bg-[#161918] border-b border-[#2A2F2C] flex-wrap">
-        <div className="flex items-baseline gap-2 mr-2">
-          <span className="font-mono text-[11px] text-[#D99B26]">02</span>
-          <span className="font-display text-base font-medium">Network Atlas</span>
+    <div className="h-screen flex flex-col text-[#F3EFE6]">
+      <div className="flex items-center gap-3 px-5 py-3 bg-[#121514]/80 backdrop-blur-xl flex-wrap">
+        <div className="flex items-center gap-2.5 mr-2">
+          <span className="w-2 h-2 rounded-full bg-[#D99B26]" />
+          <span className="font-display text-lg font-medium">Network Atlas</span>
         </div>
 
-        <div className="flex items-center gap-1 border border-[#2A2F2C] bg-[#0B0D0C] p-0.5 rounded-sm">
+        <div className="surface-well flex items-center gap-1 p-1 rounded-full">
           {LAYERS.map((layer) => (
             <button
               key={layer.id}
               type="button"
               onClick={() => handleLayerChange(layer.id as typeof activeLayer)}
-              className={`px-3 py-1 rounded-sm text-xs transition-colors ${
+              className={`px-4 py-1.5 rounded-full text-xs transition-all ${
                 activeLayer === layer.id
-                  ? "bg-[#D99B26] text-[#0F1110] font-semibold"
+                  ? "bg-[#D99B26] text-[#0F1110] font-semibold shadow-sm"
                   : "text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
@@ -237,10 +237,10 @@ export default function MapPage() {
               type="button"
               onClick={openNodesView}
               title="Show and inspect graph nodes"
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm border transition-colors ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-colors ${
                 inspectorTab === "nodes" || showNodes
-                  ? "bg-[#2E9B77]/15 text-[#4DC49C] border-[#2E9B77]/40"
-                  : "text-[#8F968E] border-[#2A2F2C] hover:text-[#F3EFE6]"
+                  ? "bg-[#2E9B77]/18 text-[#4DC49C]"
+                  : "bg-[#F3EFE6]/[0.05] text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${showNodes ? "bg-[#2E9B77]" : "bg-[#636B63]"}`} />
@@ -250,28 +250,28 @@ export default function MapPage() {
               type="button"
               onClick={openEdgesView}
               title="Show and inspect graph edges"
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm border transition-colors ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full transition-colors ${
                 inspectorTab === "edges" || showEdges
-                  ? "bg-[#5EA8C8]/15 text-[#7CC2DF] border-[#5EA8C8]/40"
-                  : "text-[#8F968E] border-[#2A2F2C] hover:text-[#F3EFE6]"
+                  ? "bg-[#5EA8C8]/18 text-[#7CC2DF]"
+                  : "bg-[#F3EFE6]/[0.05] text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
-              <span className={`w-3 h-0.5 ${showEdges ? "bg-[#5EA8C8]" : "bg-[#636B63]"}`} />
+              <span className={`w-3 h-0.5 rounded-full ${showEdges ? "bg-[#5EA8C8]" : "bg-[#636B63]"}`} />
               {metrics.num_edges.toLocaleString()} edges
             </button>
-            <span className={`pl-1 ${metrics.num_components > 1 ? "text-[#E09F3E]" : "text-[#4DC49C]"}`}>
+            <span className={`pl-1.5 ${metrics.num_components > 1 ? "text-[#E09F3E]" : "text-[#4DC49C]"}`}>
               {metrics.num_components} comp
             </span>
           </div>
         )}
       </div>
 
-      <p className="px-4 py-1.5 text-xs text-[#C7C2B6] bg-[#161918]/50 border-b border-[#2A2F2C]">
-        Click any junction (node) or road segment (edge) on the map, or click the <span className="font-mono text-[#4DC49C]">nodes</span> / <span className="font-mono text-[#7CC2DF]">edges</span> counters to browse and toggle them.
+      <p className="px-5 py-1.5 text-xs text-[#8F968E] bg-[#121514]/45">
+        Click any junction or road segment on the map, or toggle the <span className="font-mono text-[#4DC49C]">nodes</span> / <span className="font-mono text-[#7CC2DF]">edges</span> pills to inspect topology.
       </p>
 
       {error && (
-        <div role="alert" className="px-4 py-2 text-sm text-[#F28B88] border-b border-[#2A2F2C]">
+        <div role="alert" className="px-5 py-2 text-sm text-[#F28B88]">
           {error instanceof DataUnavailableError ? <DataUnavailablePanel error={error} /> : error.message}
           <button type="button" className="mt-2 font-mono text-xs underline" onClick={() => setRetry(n => n + 1)}>
             Retry layer
@@ -299,13 +299,13 @@ export default function MapPage() {
           )}
         </div>
 
-        <aside className="w-72 bg-[#161918] border-l border-[#2A2F2C] overflow-y-auto p-4 text-xs space-y-5 shrink-0">
-          <div className="grid grid-cols-3 gap-1 bg-[#0B0D0C] p-0.5 rounded-sm border border-[#2A2F2C] font-mono">
+        <aside className="w-76 sm:w-80 bg-[#121514]/85 backdrop-blur-xl overflow-y-auto p-5 text-xs space-y-5 shrink-0 shadow-[-12px_0_32px_rgba(0,0,0,0.3)]">
+          <div className="surface-well grid grid-cols-3 gap-1 p-1 rounded-full">
             <button
               type="button"
               onClick={() => setInspectorTab("layer")}
-              className={`py-1 rounded-sm text-[11px] transition-colors ${
-                inspectorTab === "layer" ? "bg-[#1E2320] text-[#F3EFE6]" : "text-[#8F968E] hover:text-[#F3EFE6]"
+              className={`py-1.5 rounded-full text-[11px] transition-colors ${
+                inspectorTab === "layer" ? "bg-[#F3EFE6]/[0.1] text-[#F3EFE6] font-medium" : "text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
               Summary
@@ -313,8 +313,8 @@ export default function MapPage() {
             <button
               type="button"
               onClick={openNodesView}
-              className={`py-1 rounded-sm text-[11px] transition-colors ${
-                inspectorTab === "nodes" ? "bg-[#2E9B77]/20 text-[#4DC49C]" : "text-[#8F968E] hover:text-[#F3EFE6]"
+              className={`py-1.5 rounded-full text-[11px] transition-colors ${
+                inspectorTab === "nodes" ? "bg-[#2E9B77]/20 text-[#4DC49C] font-medium" : "text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
               Nodes
@@ -322,8 +322,8 @@ export default function MapPage() {
             <button
               type="button"
               onClick={openEdgesView}
-              className={`py-1 rounded-sm text-[11px] transition-colors ${
-                inspectorTab === "edges" ? "bg-[#5EA8C8]/20 text-[#7CC2DF]" : "text-[#8F968E] hover:text-[#F3EFE6]"
+              className={`py-1.5 rounded-full text-[11px] transition-colors ${
+                inspectorTab === "edges" ? "bg-[#5EA8C8]/20 text-[#7CC2DF] font-medium" : "text-[#8F968E] hover:text-[#F3EFE6]"
               }`}
             >
               Edges
@@ -409,10 +409,10 @@ function SelectedFeatureCard({
   if (feature.kind === "node") {
     const incident = edgesByNode.get(feature.id) ?? [];
     return (
-      <div className="rounded-sm border border-[#D99B26]/50 bg-[#D99B26]/5 p-3 space-y-2.5">
+      <div className="rounded-3xl bg-[#D99B26]/[0.09] p-4 space-y-2.5 shadow-[inset_0_1px_0_rgba(217,155,38,0.2)]">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono font-semibold text-[#D99B26]">Selected Node</span>
-          <button type="button" onClick={onClear} className="font-mono text-[10px] text-[#8F968E] hover:text-[#F3EFE6]">
+          <span className="font-medium text-[#D99B26]">Selected Node</span>
+          <button type="button" onClick={onClear} className="text-[11px] text-[#8F968E] hover:text-[#F3EFE6]">
             Clear
           </button>
         </div>
@@ -422,11 +422,11 @@ function SelectedFeatureCard({
           <div className="flex justify-between"><span className="text-[#8F968E]">Coords</span><span className="font-mono text-[#F3EFE6]">{feature.lat.toFixed(5)}, {feature.lon.toFixed(5)}</span></div>
         </div>
         {incident.length > 0 && (
-          <div className="pt-2 border-t border-[#2A2F2C] space-y-1.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">
+          <div className="pt-2 space-y-1.5">
+            <div className="text-[11px] text-[#8F968E]">
               Connected edges ({incident.length})
             </div>
-            <div className="space-y-1 max-h-36 overflow-y-auto">
+            <div className="space-y-1.5 max-h-36 overflow-y-auto">
               {incident.map((edge) => {
                 const otherId = edge.source === feature.id ? edge.target : edge.source;
                 return (
@@ -434,7 +434,7 @@ function SelectedFeatureCard({
                     key={edge.id}
                     type="button"
                     onClick={() => onFocusEdge(edge)}
-                    className="w-full text-left px-2 py-1.5 rounded-sm bg-[#0B0D0C] hover:bg-[#1E2320] border border-[#2A2F2C] flex items-center justify-between gap-2 transition-colors"
+                    className="surface-well w-full text-left px-3 py-2 rounded-2xl hover:bg-[#F3EFE6]/[0.06] flex items-center justify-between gap-2 transition-colors"
                   >
                     <span className="font-mono text-[#F3EFE6] truncate">to {otherId}</span>
                     <span className="font-mono text-[10px] text-[#7CC2DF] shrink-0">{edge.highway} · {formatDistance(edge.length)}</span>
@@ -452,10 +452,10 @@ function SelectedFeatureCard({
   const tgtNode = nodeById.get(feature.target);
 
   return (
-    <div className="rounded-sm border border-[#D99B26]/50 bg-[#D99B26]/5 p-3 space-y-2.5">
+    <div className="rounded-3xl bg-[#D99B26]/[0.09] p-4 space-y-2.5 shadow-[inset_0_1px_0_rgba(217,155,38,0.2)]">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono font-semibold text-[#D99B26]">Selected Edge</span>
-        <button type="button" onClick={onClear} className="font-mono text-[10px] text-[#8F968E] hover:text-[#F3EFE6]">
+        <span className="font-medium text-[#D99B26]">Selected Edge</span>
+        <button type="button" onClick={onClear} className="text-[11px] text-[#8F968E] hover:text-[#F3EFE6]">
           Clear
         </button>
       </div>
@@ -463,25 +463,25 @@ function SelectedFeatureCard({
         <div className="flex justify-between"><span className="text-[#8F968E]">Highway</span><span className="font-mono text-[#F3EFE6] capitalize">{feature.highway.replace(/_/g, " ")}</span></div>
         <div className="flex justify-between"><span className="text-[#8F968E]">Length</span><span className="font-mono text-[#F3EFE6]">{formatDistance(feature.length)}</span></div>
       </div>
-      <div className="pt-2 border-t border-[#2A2F2C] space-y-1.5">
-        <div className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">Endpoint nodes</div>
-        <div className="grid grid-cols-2 gap-1.5">
+      <div className="pt-2 space-y-1.5">
+        <div className="text-[11px] text-[#8F968E]">Endpoint nodes</div>
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={!srcNode}
             onClick={() => srcNode && onFocusNode(srcNode)}
-            className="px-2 py-1.5 rounded-sm bg-[#0B0D0C] hover:bg-[#1E2320] border border-[#2E9B77]/40 text-left disabled:opacity-40"
+            className="surface-well px-3 py-2 rounded-2xl hover:bg-[#2E9B77]/15 text-left disabled:opacity-40 transition-colors"
           >
-            <div className="font-mono text-[9px] text-[#4DC49C] uppercase">Source</div>
+            <div className="text-[10px] text-[#4DC49C]">Source</div>
             <div className="font-mono text-[#F3EFE6] truncate">{feature.source}</div>
           </button>
           <button
             type="button"
             disabled={!tgtNode}
             onClick={() => tgtNode && onFocusNode(tgtNode)}
-            className="px-2 py-1.5 rounded-sm bg-[#0B0D0C] hover:bg-[#1E2320] border border-[#D9534F]/40 text-left disabled:opacity-40"
+            className="surface-well px-3 py-2 rounded-2xl hover:bg-[#D9534F]/15 text-left disabled:opacity-40 transition-colors"
           >
-            <div className="font-mono text-[9px] text-[#F28B88] uppercase">Target</div>
+            <div className="text-[10px] text-[#F28B88]">Target</div>
             <div className="font-mono text-[#F3EFE6] truncate">{feature.target}</div>
           </button>
         </div>
@@ -521,10 +521,10 @@ function NodesBrowser({
         <button
           type="button"
           onClick={onToggleShowNodes}
-          className={`px-2 py-1 rounded-sm border font-mono text-[10px] uppercase ${
+          className={`px-3 py-1 rounded-full text-[11px] transition-colors ${
             showNodes
-              ? "bg-[#2E9B77]/15 text-[#4DC49C] border-[#2E9B77]/40"
-              : "text-[#8F968E] border-[#2A2F2C] hover:text-[#F3EFE6]"
+              ? "bg-[#2E9B77]/18 text-[#4DC49C]"
+              : "bg-[#F3EFE6]/[0.05] text-[#8F968E] hover:text-[#F3EFE6]"
           }`}
         >
           {showNodes ? "Map: On" : "Map: Off"}
@@ -535,23 +535,23 @@ function NodesBrowser({
         value={searchQuery}
         onChange={e => onSearchChange(e.target.value)}
         placeholder="Filter by Node ID..."
-        className="w-full bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm px-2.5 py-1.5 text-xs font-mono text-[#F3EFE6] placeholder:text-[#636B63] focus:outline-none focus:border-[#D99B26]"
+        className="surface-well w-full rounded-full px-4 py-2 text-xs font-mono text-[#F3EFE6] placeholder:text-[#636B63] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50"
       />
 
       <div className="font-mono text-[10px] text-[#8F968E]">
         Showing {visible.length} of {matches.length.toLocaleString()}
       </div>
 
-      <div className="space-y-1 max-h-[420px] overflow-y-auto pr-1">
+      <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
         {visible.map(node => (
           <button
             key={node.id}
             type="button"
             onClick={() => onSelectNode(node)}
-            className={`w-full text-left px-2.5 py-2 rounded-sm border transition-colors ${
+            className={`w-full text-left px-3.5 py-2.5 rounded-2xl transition-colors ${
               selectedNodeId === node.id
-                ? "bg-[#D99B26]/15 border-[#D99B26]/60 text-[#F3EFE6]"
-                : "bg-[#0B0D0C] border-[#2A2F2C] hover:border-[#8F968E] text-[#C7C2B6]"
+                ? "bg-[#D99B26]/15 text-[#F3EFE6]"
+                : "surface-well hover:bg-[#F3EFE6]/[0.06] text-[#C7C2B6]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -604,10 +604,10 @@ function EdgesBrowser({
         <button
           type="button"
           onClick={onToggleShowEdges}
-          className={`px-2 py-1 rounded-sm border font-mono text-[10px] uppercase ${
+          className={`px-3 py-1 rounded-full text-[11px] transition-colors ${
             showEdges
-              ? "bg-[#5EA8C8]/15 text-[#7CC2DF] border-[#5EA8C8]/40"
-              : "text-[#8F968E] border-[#2A2F2C] hover:text-[#F3EFE6]"
+              ? "bg-[#5EA8C8]/18 text-[#7CC2DF]"
+              : "bg-[#F3EFE6]/[0.05] text-[#8F968E] hover:text-[#F3EFE6]"
           }`}
         >
           {showEdges ? "Map: On" : "Map: Off"}
@@ -618,23 +618,23 @@ function EdgesBrowser({
         value={searchQuery}
         onChange={e => onSearchChange(e.target.value)}
         placeholder="Filter node ID or road class..."
-        className="w-full bg-[#0B0D0C] border border-[#2A2F2C] rounded-sm px-2.5 py-1.5 text-xs font-mono text-[#F3EFE6] placeholder:text-[#636B63] focus:outline-none focus:border-[#D99B26]"
+        className="surface-well w-full rounded-full px-4 py-2 text-xs font-mono text-[#F3EFE6] placeholder:text-[#636B63] focus:outline-none focus:ring-1 focus:ring-[#D99B26]/50"
       />
 
       <div className="font-mono text-[10px] text-[#8F968E]">
         Showing {visible.length} of {matches.length.toLocaleString()}
       </div>
 
-      <div className="space-y-1 max-h-[420px] overflow-y-auto pr-1">
+      <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
         {visible.map(edge => (
           <button
             key={edge.id}
             type="button"
             onClick={() => onSelectEdge(edge)}
-            className={`w-full text-left px-2.5 py-2 rounded-sm border transition-colors ${
+            className={`w-full text-left px-3.5 py-2.5 rounded-2xl transition-colors ${
               selectedEdgeId === edge.id
-                ? "bg-[#D99B26]/15 border-[#D99B26]/60 text-[#F3EFE6]"
-                : "bg-[#0B0D0C] border-[#2A2F2C] hover:border-[#8F968E] text-[#C7C2B6]"
+                ? "bg-[#D99B26]/15 text-[#F3EFE6]"
+                : "surface-well hover:bg-[#F3EFE6]/[0.06] text-[#C7C2B6]"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -657,7 +657,7 @@ function CentralityLegend({ centrality }: { centrality: CriticalityResponse }) {
           Betweenness Centrality
         </h3>
         <div
-          className="h-2.5 w-full rounded-sm mb-1"
+          className="h-2.5 w-full rounded-full mb-1"
           style={{ background: "linear-gradient(to right, #22C522, #D99B26, #FF4422)" }}
         />
         <div className="flex justify-between text-[11px] font-mono text-[#8F968E]">
@@ -673,9 +673,9 @@ function CentralityLegend({ centrality }: { centrality: CriticalityResponse }) {
           {centrality.gatekeepers.slice(0, 10).map((node, i) => (
             <div key={node.node_id} className="flex items-center justify-between">
               <span className="font-mono text-[#8F968E] w-6 shrink-0">#{i + 1}</span>
-              <div className="flex-1 h-1.5 bg-[#0B0D0C] rounded-sm mx-2 overflow-hidden">
+              <div className="flex-1 h-1.5 bg-[#0B0D0C] rounded-full mx-2 overflow-hidden">
                 <div
-                  className="h-full"
+                  className="h-full rounded-full"
                   style={{ width: `${node.score * 100}%`, background: centralityColor(node.score) }}
                 />
               </div>
@@ -758,7 +758,7 @@ function TopologyPanel({
         <button
           type="button"
           onClick={onOpenNodes}
-          className="w-full flex items-center justify-between px-2 py-1.5 -mx-2 rounded-sm hover:bg-[#1E2320] transition-colors text-left"
+          className="w-full flex items-center justify-between px-2.5 py-1.5 -mx-2 rounded-xl hover:bg-[#F3EFE6]/[0.05] transition-colors text-left"
         >
           <span className="text-[#4DC49C] font-mono">Nodes (browse)</span>
           <span className="font-mono text-[#F3EFE6]">{metrics.num_nodes.toLocaleString()}</span>
@@ -766,7 +766,7 @@ function TopologyPanel({
         <button
           type="button"
           onClick={onOpenEdges}
-          className="w-full flex items-center justify-between px-2 py-1.5 -mx-2 rounded-sm hover:bg-[#1E2320] transition-colors text-left"
+          className="w-full flex items-center justify-between px-2.5 py-1.5 -mx-2 rounded-xl hover:bg-[#F3EFE6]/[0.05] transition-colors text-left"
         >
           <span className="text-[#7CC2DF] font-mono">Edges (browse)</span>
           <span className="font-mono text-[#F3EFE6]">{metrics.num_edges.toLocaleString()}</span>
@@ -786,14 +786,14 @@ function MapSkeleton() {
   return (
     <div className="w-full h-full bg-[#0F1110] p-6 flex flex-col justify-between animate-pulse">
       <div className="flex justify-between items-center">
-        <div className="h-4 w-40 bg-[#1E2320] rounded-sm" />
-        <div className="h-7 w-48 bg-[#1E2320] rounded-sm" />
+        <div className="h-4 w-40 bg-[#1E2320] rounded-full" />
+        <div className="h-7 w-48 bg-[#1E2320] rounded-full" />
       </div>
       <div className="space-y-3 max-w-md mx-auto w-full text-center">
-        <div className="h-3 w-48 mx-auto bg-[#1E2320] rounded-sm" />
-        <div className="h-2 w-64 mx-auto bg-[#161918] rounded-sm" />
+        <div className="h-3 w-48 mx-auto bg-[#1E2320] rounded-full" />
+        <div className="h-2 w-64 mx-auto bg-[#161918] rounded-full" />
       </div>
-      <div className="h-4 w-56 bg-[#1E2320] rounded-sm" />
+      <div className="h-4 w-56 bg-[#1E2320] rounded-full" />
     </div>
   );
 }

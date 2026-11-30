@@ -7,20 +7,20 @@ interface CardProps {
 
 export function Card({ children, className }: CardProps) {
   return (
-    <div className={cn("bg-[#161918] border border-[#2A2F2C] rounded-sm", className)}>
+    <div className={cn("surface-glass rounded-3xl", className)}>
       {children}
     </div>
   );
 }
 
 export function CardHeader({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("px-5 py-3.5 border-b border-[#2A2F2C]", className)}>{children}</div>;
+  return <div className={cn("px-6 py-4 border-b border-[#F3EFE6]/[0.05]", className)}>{children}</div>;
 }
 
 export function CardTitle({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <h3 className={cn("font-body font-semibold text-sm text-[#F3EFE6]", className)}>{children}</h3>;
+  return <h3 className={cn("font-body font-medium text-sm text-[#F3EFE6]", className)}>{children}</h3>;
 }
 
 export function CardContent({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("px-5 py-4", className)}>{children}</div>;
+  return <div className={cn("px-6 py-5", className)}>{children}</div>;
 }

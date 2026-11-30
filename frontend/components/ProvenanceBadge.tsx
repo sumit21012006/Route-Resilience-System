@@ -44,17 +44,17 @@ export function ProvenanceBadge({ provenance }: { provenance?: DataProvenance })
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex items-center gap-2 px-2 py-1 rounded-sm border text-[10px] font-mono tracking-wider ${style.cls}`}
+        className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-medium transition-colors ${style.cls}`}
         aria-expanded={open}
       >
-        <span className="font-bold">[{style.mark}]</span>
+        <span className="font-mono font-bold">{style.mark}</span>
         <span>{style.label}</span>
         {detailCount > 0 && <span className="opacity-75">· {detailCount} note{detailCount === 1 ? "" : "s"}</span>}
-        <span className="opacity-60">{open ? "hide" : "inspect"}</span>
+        <span className="opacity-65">{open ? "hide" : "inspect"}</span>
       </button>
 
       {open && (
-        <div className="mt-2 p-3 rounded-sm bg-[#0B0D0C] border border-[#2A2F2C] text-[11px] space-y-2">
+        <div className="surface-well mt-2 p-4 rounded-2xl text-[11px] space-y-2.5">
           <p className="text-[#C7C2B6]">{style.blurb}</p>
 
           {graphInput?.fingerprint && (
@@ -100,9 +100,9 @@ export function ProvenanceBadge({ provenance }: { provenance?: DataProvenance })
 
 export function DataUnavailablePanel({ error }: { error: DataUnavailableError }) {
   return (
-    <div className="bg-[#D9534F]/10 border border-[#D9534F]/35 rounded-sm p-4">
+    <div className="bg-[#D9534F]/10 border border-[#D9534F]/25 rounded-2xl p-5">
       <div className="flex items-center gap-2 mb-2">
-        <span className="font-mono text-[11px] px-1.5 py-0.5 bg-[#D9534F]/20 text-[#F28B88] rounded-sm">503</span>
+        <span className="font-mono text-[11px] px-2.5 py-0.5 bg-[#D9534F]/20 text-[#F28B88] rounded-full">503</span>
         <span className="text-[#F28B88] font-semibold text-sm">Data unavailable</span>
       </div>
 
