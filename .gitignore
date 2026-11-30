@@ -40,8 +40,9 @@ Thumbs.db
 .codegraph/
 .firecrawl/
 
-# Docker
+# Docker / Archives
 *.tar
+*.zip
 
 # Datasets
 backend/data/spacenet_roads/
