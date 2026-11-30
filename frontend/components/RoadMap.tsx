@@ -670,6 +670,13 @@ function GraphEdgesLayer({
   return null;
 }
 
+function getNodeMinDegreeForZoom(zoom: number, totalNodes: number): number {
+  if (totalNodes <= 500) return 0;
+  if (zoom < 14) return 4;
+  if (zoom < 15) return 3;
+  return 0;
+}
+
 function GraphNodesLayer({
   graphNodes,
   interactive,
@@ -683,6 +690,32 @@ function GraphNodesLayer({
   const selectRef = useRef(onSelectFeature);
   selectRef.current = onSelectFeature;
 
+  const totalNodes = graphNodes.features.length;
+  const [minDegree, setMinDegree] = useState<number>(() =>
+    getNodeMinDegreeForZoom(map.getZoom(), totalNodes)
+  );
+
+  useEffect(() => {
+    const syncZoomTier = () => {
+      const next = getNodeMinDegreeForZoom(map.getZoom(), totalNodes);
+      setMinDegree((prev) => (prev === next ? prev : next));
+    };
+    syncZoomTier();
+    map.on("zoomend", syncZoomTier);
+    return () => {
+      map.off("zoomend", syncZoomTier);
+    };
+  }, [map, totalNodes]);
+
+  const visibleCount = useMemo(() => {
+    if (minDegree === 0) return totalNodes;
+    let count = 0;
+    for (const f of graphNodes.features) {
+      if (Number(f.properties?.degree ?? 0) >= minDegree) count++;
+    }
+    return count;
+  }, [graphNodes, minDegree, totalNodes]);
+
   useEffect(() => {
     if (!map.getPane("graphNodes")) {
       const pane = map.createPane("graphNodes");
@@ -693,17 +726,28 @@ function GraphNodesLayer({
     const layer = L.geoJSON(graphNodes as any, {
       pane: "graphNodes",
       interactive,
+      filter: (feature) => Number(feature.properties?.degree ?? 0) >= minDegree,
       pointToLayer: (feature, latlng) => {
         const deg = Number(feature.properties?.degree ?? 0);
         const isIntersection = deg >= 3;
+        const radius =
+          minDegree >= 4
+            ? 2.6
+            : minDegree === 3
+            ? deg >= 4
+              ? 3.2
+              : 2.5
+            : isIntersection
+            ? 4
+            : 2.8;
         return L.circleMarker(latlng, {
           pane: "graphNodes",
           renderer,
-          radius: isIntersection ? 4 : 2.8,
+          radius,
           color: "#0F1110",
-          weight: 1,
+          weight: minDegree >= 4 ? 0.75 : 1,
           fillColor: isIntersection ? "#2E9B77" : "#5EA8C8",
-          fillOpacity: isIntersection ? 0.95 : 0.85,
+          fillOpacity: minDegree >= 4 ? 0.85 : isIntersection ? 0.95 : 0.85,
         });
       },
     });
@@ -732,9 +776,18 @@ function GraphNodesLayer({
       layer.remove();
       renderer.remove();
     };
-  }, [map, graphNodes, interactive]);
+  }, [map, graphNodes, interactive, minDegree]);
 
-  return null;
+  if (minDegree === 0) return null;
+
+  return (
+    <div
+      style={{ position: "absolute", top: "12px", left: "56px", zIndex: 1000 }}
+      className="bg-[#161918] border border-[#2A2F2C] rounded-sm px-2.5 py-1 font-mono text-[10px] text-[#C7C2B6] pointer-events-none"
+    >
+      NODES: DEG &ge; {minDegree} ({visibleCount.toLocaleString()} / {totalNodes.toLocaleString()}) · ZOOM IN FOR ALL
+    </div>
+  );
 }
 
 function SelectedFeatureLayer({

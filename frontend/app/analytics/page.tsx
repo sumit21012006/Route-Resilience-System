@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   getGlobalResilience,
   runTimeline,
@@ -17,22 +17,47 @@ export default function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(false);
 
-  useEffect(() => {
-    getGlobalResilience()
-      .then(setResilience)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+  const loadResilience = useCallback(async (retryOnce = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await getGlobalResilience();
+      setResilience(data);
+    } catch (e: any) {
+      if (retryOnce) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try {
+          const data = await getGlobalResilience();
+          setResilience(data);
+          return;
+        } catch (retryErr: any) {
+          setError(retryErr?.message ?? "Failed to fetch network analytics");
+          return;
+        }
+      }
+      setError(e?.message ?? "Failed to fetch network analytics");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadResilience(true);
+  }, [loadResilience]);
 
   const handleRunTimeline = async () => {
     setTimelineLoading(true);
+    setError(null);
     try {
+      if (!resilience) {
+        getGlobalResilience().then(setResilience).catch(() => {});
+      }
       const cent = await getCentrality(3);
       const seeds = cent.gatekeepers.map(g => g.node_id);
       const res = await runTimeline(seeds, 2, 10);
       setTimeline(res.timeline_steps);
     } catch (e: any) {
-      setError(e.message);
+      setError(e?.message ?? "Failed to run progression timeline");
     } finally {
       setTimelineLoading(false);
     }
@@ -62,8 +87,15 @@ export default function AnalyticsPage() {
         </div>
 
         {error && (
-          <div className="bg-[#D9534F]/10 border border-[#D9534F]/40 rounded-sm p-4 text-[#F28B88] text-xs font-mono">
-            {error}
+          <div className="bg-[#D9534F]/10 border border-[#D9534F]/40 rounded-sm p-4 text-[#F28B88] text-xs font-mono flex items-center justify-between gap-4">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => void loadResilience(false)}
+              className="px-3 py-1 rounded-sm border border-[#D9534F]/50 bg-[#0B0D0C] text-[#F3EFE6] hover:border-[#D99B26] shrink-0"
+            >
+              Retry
+            </button>
           </div>
         )}
 

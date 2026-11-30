@@ -42,7 +42,8 @@ def run_progression_timeline(
     ablated_nodes = set()
     
     def _record_day(day: int, phase: str, ablated_count: int, G_current: nx.Graph, new_nodes: List[Any] = None) -> None:
-        metrics = compute_graph_metrics(G_current)
+        # Topology-only metrics keep 11-day timeline runs sub-5s instead of repeating 550 path passes.
+        metrics = compute_graph_metrics(G_current, fast=True)
         lcc_fraction = metrics.get("largest_component_fraction", 0.0)
         grs = metrics.get("largest_component_size", 0) / max(1, len(G_baseline))
 
@@ -91,10 +92,9 @@ def run_progression_timeline(
             
     # Days 5+: Recovery Phase
     current_day = 2 + cascade_days
+    baseline_cent = compute_betweenness(G_baseline) if ablated_nodes else {}
     while ablated_nodes and current_day <= max_days:
         # Prioritize repairing nodes with highest historical centrality
-        # In a real system, we might compute centrality on baseline to prioritize
-        baseline_cent = compute_betweenness(G_baseline)
         ablated_list = list(ablated_nodes)
         ablated_list.sort(key=lambda n: baseline_cent.get(n, 0), reverse=True)
         

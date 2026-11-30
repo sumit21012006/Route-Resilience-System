@@ -83,7 +83,7 @@ export default function CopilotPage() {
               Urban Planning Copilot
             </h1>
             <p className="text-xs text-[#8F968E] truncate">
-              Grounded in live graph metrics via Groq LLaMA-3 70B
+              Grounded in live graph metrics via Groq
             </p>
           </div>
         </div>

@@ -3,11 +3,14 @@
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import {
-  ablateNodes, runCascade, computeRoute, runScenarios, simulateFlood, getReliefCamps,
+  ablateNodes, runCascade, computeRoute, runScenarios, compareAblation, simulateFlood, getReliefCamps,
   getTrafficImpact, getTrafficDataStatus, uploadTrafficData, getGraphGeoJSON,
   getHospitalAccessibility, DataUnavailableError,
 } from "@/lib/api";
-import type { AblationResponse, CascadeStep, MultiScenarioResponse, TrafficDataStatus, TrafficImpactResponse } from "@/lib/api";
+import type {
+  AblateCompareResponse, AblationResponse, CascadeStep, MultiScenarioResponse,
+  TrafficDataStatus, TrafficImpactResponse,
+} from "@/lib/api";
 import { ProvenanceBadge, DataUnavailablePanel } from "@/components/ProvenanceBadge";
 import { findNearestNodeId, formatDistance, formatDuration } from "@/lib/utils";
 
@@ -21,6 +24,8 @@ export default function SimulatePage() {
   const [cascade, setCascade] = useState<any | null>(null);
   const [route, setRoute] = useState<any | null>(null);
   const [scenarios, setScenarios] = useState<MultiScenarioResponse | null>(null);
+  const [ablateCompare, setAblateCompare] = useState<AblateCompareResponse | null>(null);
+  const [compareTopN, setCompareTopN] = useState(5);
   const [flood, setFlood] = useState<Awaited<ReturnType<typeof simulateFlood>> | null>(null);
   const [relief, setRelief] = useState<any | null>(null);
   const [waterDepth, setWaterDepth] = useState<number | undefined>(undefined);
@@ -79,7 +84,7 @@ export default function SimulatePage() {
     if (!selectedNodes.length) { setError("Select a junction on the map first."); setLoading(false); return; }
     try {
       const ablateRes = await ablateNodes(selectedNodes, 0);
-      setAblation(ablateRes); setRoute(null); setRelief(null); setScenarios(null);
+      setAblation(ablateRes); setRoute(null); setRelief(null); setScenarios(null); setAblateCompare(null);
       setSelectedNodes(ablateRes.ablated_nodes);
       const seeds = ablateRes.ablated_nodes;
       const cascadeRes = await runCascade(seeds, cascadeDepth, 0.7);
@@ -120,22 +125,31 @@ export default function SimulatePage() {
     setLoading(true); setError(null); setUnavailable(null);
     try {
       const predefinedScenarios = [
-        { name: "Baseline", description: "All mapped junctions available", ablated_node_ids: [] as string[] }
+        { name: "Baseline", description: "All mapped junctions available", ablated_node_ids: [] as string[] },
       ];
-      const customAblated = [
-        ...(ablation?.ablated_nodes || []),
-        ...(flood?.ablated_nodes || [])
-      ].filter(Boolean);
-
-      if (customAblated.length > 0) {
+      const closureNodes = Array.from(
+        new Set(ablation?.ablated_nodes?.length ? ablation.ablated_nodes : selectedNodes)
+      ).filter(Boolean);
+      if (closureNodes.length > 0) {
         predefinedScenarios.push({
-          name: "Active Custom Disaster",
-          description: "Your current map state (Ablation/Flood)",
-          ablated_node_ids: Array.from(new Set(customAblated))
+          name: "Selected Closures",
+          description: `${closureNodes.length} closed junction(s)`,
+          ablated_node_ids: closureNodes,
         });
       }
-      const res = await runScenarios(predefinedScenarios);
-      setScenarios(res);
+      const floodNodes = Array.from(new Set(flood?.ablated_nodes ?? [])).filter(Boolean);
+      if (floodNodes.length > 0) {
+        predefinedScenarios.push({
+          name: `Flood (${flood?.water_depth_m ?? 0}m)`,
+          description: "Junctions below current terrain water level",
+          ablated_node_ids: floodNodes,
+        });
+      }
+
+      const compareRes = await compareAblation(compareTopN);
+      const scenariosRes = await runScenarios(predefinedScenarios);
+      setAblateCompare(compareRes);
+      setScenarios(scenariosRes);
     } catch (e: any) {
       if (e instanceof DataUnavailableError) { setUnavailable(e); setError(null); }
       else { setError(e.message); setUnavailable(null); }
@@ -185,7 +199,7 @@ export default function SimulatePage() {
 
   const reset = () => {
     setFacilityName(""); setWaterDepth(undefined); setDepthBounds(null); setTab("route");
-    setAblation(null); setCascade(null); setRoute(null); setScenarios(null);
+    setAblation(null); setCascade(null); setRoute(null); setScenarios(null); setAblateCompare(null);
     setFlood(null); setRelief(null); setTrafficImpact(null); setError(null);
     setSelectedNodes([]); setSrcNode(""); setTgtNode("");
   };
@@ -336,6 +350,69 @@ export default function SimulatePage() {
                 >
                   Validate and install survey
                 </button>
+                {(!trafficFile || !trafficSource.trim()) && (
+                  <p className="text-[11px] font-mono text-[#8F968E]">
+                    {!trafficFile
+                      ? "Select a WGS84 OD CSV file above first."
+                      : "Enter a published source or survey description above to enable install."}
+                  </p>
+                )}
+                {!trafficData?.available && (
+                  <p className="text-[11px] text-[#E09F3E] border-t border-[#2A2F2C] pt-2">
+                    Model Traffic Impact requires an installed OD CSV (it refuses synthetic commuter data). Click below to inspect missing-artifact details or install a CSV above.
+                  </p>
+                )}
+                {(() => {
+                  const closureCount = new Set([...selectedNodes, ...(ablation?.ablated_nodes ?? []), ...(flood?.ablated_nodes ?? [])]).size;
+                  return closureCount > 0 ? (
+                    <p className="text-[11px] font-mono text-[#4DC49C] border-t border-[#2A2F2C] pt-2">
+                      Closure set ready: {closureCount.toLocaleString()} junction(s) queued.
+                    </p>
+                  ) : null;
+                })()}
+              </div>
+            )}
+
+            {tab === "scenarios" && (
+              <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-5 space-y-4">
+                <h2 className="font-mono font-semibold text-xs uppercase tracking-widest text-[#8F968E]">
+                  Scenario &amp; strategy setup
+                </h2>
+                <div>
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="font-mono text-[11px] text-[#8F968E] uppercase tracking-wider">Top-N benchmark size</span>
+                    <span className="text-sm font-bold text-[#D99B26] font-mono">{compareTopN} nodes</span>
+                  </div>
+                  <input
+                    type="range" min={3} max={15} step={1}
+                    value={compareTopN}
+                    onChange={e => setCompareTopN(Number(e.target.value))}
+                    className="w-full accent-[#D99B26] cursor-pointer"
+                  />
+                  <p className="mt-1.5 text-xs text-[#8F968E]">
+                    Compares top-{compareTopN} Betweenness chokepoints, Degree hubs, and Random failure alongside your active map scenarios.
+                  </p>
+                </div>
+
+                <div className="border-t border-[#2A2F2C] pt-3 space-y-1.5 text-xs">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">Queued custom scenarios</div>
+                  <div className="font-mono text-[#C7C2B6]">· Baseline (0 closures)</div>
+                  {(ablation?.ablated_nodes?.length || selectedNodes.length) > 0 && (
+                    <div className="font-mono text-[#D99B26]">
+                      · Selected closures ({new Set(ablation?.ablated_nodes?.length ? ablation.ablated_nodes : selectedNodes).size} junctions)
+                    </div>
+                  )}
+                  {(flood?.ablated_nodes?.length ?? 0) > 0 && (
+                    <div className="font-mono text-[#7CC2DF]">
+                      · Flood at {flood?.water_depth_m ?? 0}m ({flood?.ablated_nodes.length.toLocaleString()} junctions)
+                    </div>
+                  )}
+                  {!ablation?.ablated_nodes?.length && !selectedNodes.length && !(flood?.ablated_nodes?.length) && (
+                    <p className="text-[#8F968E]">
+                      No manual closures or flood active yet. Add closures on Road closures / Flood Sim to compare them against Baseline, or run the Top-N benchmark now.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -492,7 +569,7 @@ export default function SimulatePage() {
                   if (tab === "traffic") return handleTrafficImpact();
                   return handleScenarios();
                 }}
-                disabled={loading || !graphGeojson || (tab === "route" && (!srcNode || !tgtNode || srcNode === tgtNode)) || (tab === "traffic" && !trafficData?.available)}
+                disabled={loading || !graphGeojson || (tab === "route" && (!srcNode || !tgtNode || srcNode === tgtNode))}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#D99B26] text-[#0F1110] font-semibold text-sm rounded-sm hover:bg-[#E5AC3B] transition-colors disabled:opacity-45"
               >
                 {loading && <span className="w-4 h-4 border-2 border-[#0F1110]/30 border-t-[#0F1110] rounded-full animate-spin" />}
@@ -521,6 +598,7 @@ export default function SimulatePage() {
               selectedNodes={selectedNodes}
               onMapClick={handleMapClick}
               scenarios={scenarios}
+              ablateCompare={ablateCompare}
               trafficImpact={trafficImpact}
               flood={flood}
               relief={relief}
@@ -535,7 +613,7 @@ export default function SimulatePage() {
 
 const RoadMap = dynamic(() => import("@/components/RoadMap"), { ssr: false });
 
-function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode, tgtNode, selectedNodes, onMapClick, scenarios, flood, relief, trafficImpact, isSyncing }: any) {
+function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode, tgtNode, selectedNodes, onMapClick, scenarios, ablateCompare, flood, relief, trafficImpact, isSyncing }: any) {
   const [activeRoute, setActiveRoute] = useState<string>("optimal");
 
   return (
@@ -576,7 +654,9 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
       {tab === "ablate" && ablation && <AblationResults result={ablation} />}
       {tab === "ablate" && cascade && <CascadeResults result={cascade} />}
       {tab === "route" && route && <RouteResults result={route} activeRoute={activeRoute} setActiveRoute={setActiveRoute} />}
-      {tab === "scenarios" && scenarios && <ScenariosResults scenarios={scenarios} />}
+      {tab === "scenarios" && (scenarios || ablateCompare) && (
+        <ScenariosResults scenarios={scenarios} ablateCompare={ablateCompare} />
+      )}
       {tab === "flood" && flood && (
         <div className="bg-[#161918] border border-[#5EA8C8]/40 rounded-sm p-5 relative">
           {isSyncing && (
@@ -607,9 +687,19 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
         </div>
       )}
       {tab === "traffic" && trafficImpact && <TrafficImpactResults data={trafficImpact} />}
-      {!ablation && !cascade && !route && !scenarios && !flood && !relief && !trafficImpact && (
+      {!ablation && !cascade && !route && !scenarios && !ablateCompare && !flood && !relief && !trafficImpact && (
         <div className="bg-[#161918] border border-[#2A2F2C] rounded-sm p-8 text-center">
-          <p className="text-[#8F968E] text-sm">Choose a start and destination for routing, or select a scenario tab above.</p>
+          <p className="text-[#8F968E] text-sm">
+            {tab === "traffic"
+              ? "Install an OD survey CSV on the left, optionally pick closed junctions on the map, and click Model Traffic Impact."
+              : tab === "scenarios"
+              ? "Click Compare Scenarios to benchmark Top-N disruption strategies alongside any active road closures or flood exposure."
+              : tab === "flood"
+              ? "Adjust the water-depth slider on the left to compute terrain flood exposure."
+              : tab === "ablate"
+              ? "Click junctions on the map (or enter node IDs), then click Simulate closures."
+              : "Click two junctions on the map to set a start and destination, then click Compute Route."}
+          </p>
         </div>
       )}
     </div>
@@ -698,31 +788,122 @@ function RouteCard({ title, route, color }: { title: string; route: any; color: 
   );
 }
 
-function ScenariosResults({ scenarios }: { scenarios: MultiScenarioResponse }) {
-  const rows = scenarios.scenarios;
+function ScenariosResults({
+  scenarios,
+  ablateCompare,
+}: {
+  scenarios: MultiScenarioResponse | null;
+  ablateCompare: AblateCompareResponse | null;
+}) {
+  const rows = scenarios?.scenarios ?? [];
   const csv = [
-    ["Scenario", "Junctions closed", "Original network in largest group", "RI", "Mean path length (m)"],
-    ...rows.map(r => [r.name, r.ablated_count, r.lcc_fraction, r.ri, r.avg_path_length]),
+    ["Scenario", "Junctions closed", "Original network in largest group", "Components", "RI", "Mean travel time (s)"],
+    ...rows.map(r => [r.name, r.ablated_count, r.lcc_fraction, r.components ?? "", r.ri, r.avg_path_length]),
   ];
+  const winnerLabel = ablateCompare?.strategies.find(s => s.winner_label)?.winner_label;
+
   return (
-    <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-3 text-sm">
-      <h3 className="font-semibold text-[#F3EFE6]">Scenario comparison</h3>
-      {rows.map(row => (
-        <div key={row.name} className="border-b border-[#2A2F2C] pb-2">
-          <strong className="text-[#F3EFE6]">{row.name}</strong>
-          <p className="text-xs font-mono text-[#8F968E]">
-            {row.ablated_count} closures · {(row.lcc_fraction * 100).toFixed(1)}% of original junctions in the largest surviving group.
-          </p>
-        </div>
-      ))}
-      <a
-        download="scenarios.csv"
-        className="inline-block font-mono text-xs text-[#D99B26] hover:underline"
-        href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv.map(row => row.join(",")).join("\n"))}
-      >
-        Download comparison CSV
-      </a>
-    </section>
+    <div className="space-y-4">
+      {ablateCompare && (
+        <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-3 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-display font-medium text-lg text-[#F3EFE6]">
+              Strategy Benchmark (Top {ablateCompare.top_n} Nodes)
+            </h3>
+            {ablateCompare.baseline_avg_path != null && (
+              <span className="font-mono text-xs text-[#8F968E]">
+                Baseline mean trip: {formatDuration(ablateCompare.baseline_avg_path)}
+              </span>
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#2A2F2C] font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">
+                  <th className="py-2 pr-3">Strategy</th>
+                  <th className="py-2 px-3">Removed</th>
+                  <th className="py-2 px-3">Resilience Index</th>
+                  <th className="py-2 px-3">Mean Trip</th>
+                  <th className="py-2 pl-3">Groups</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ablateCompare.strategies.map((s) => (
+                  <tr key={s.strategy} className="border-b border-[#2A2F2C]/60">
+                    <td className="py-2.5 pr-3 font-medium text-[#F3EFE6]">{s.strategy}</td>
+                    <td className="py-2.5 px-3 font-mono text-[#C7C2B6]">{s.nodes_removed}</td>
+                    <td className="py-2.5 px-3 font-mono text-[#D99B26]">
+                      {s.resilience_index != null ? s.resilience_index.toFixed(4) : "N/A"}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[#C7C2B6]">
+                      {s.avg_path_length != null ? formatDuration(s.avg_path_length) : "N/A"}
+                    </td>
+                    <td className="py-2.5 pl-3 font-mono text-[#C7C2B6]">{s.components}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {winnerLabel && (
+            <p className="rounded-sm border border-[#D99B26]/35 bg-[#D99B26]/10 px-3 py-2 font-mono text-xs text-[#E09F3E]">
+              {winnerLabel}
+            </p>
+          )}
+          <ProvenanceBadge provenance={ablateCompare.data_provenance} />
+        </section>
+      )}
+
+      {rows.length > 0 && (
+        <section className="rounded-sm border border-[#2A2F2C] bg-[#161918] p-5 space-y-3 text-sm">
+          <h3 className="font-display font-medium text-lg text-[#F3EFE6]">Custom Map Scenarios</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#2A2F2C] font-mono text-[10px] uppercase tracking-wider text-[#8F968E]">
+                  <th className="py-2 pr-3">Scenario</th>
+                  <th className="py-2 px-3">Closures</th>
+                  <th className="py-2 px-3">LCC Share</th>
+                  <th className="py-2 px-3">Groups</th>
+                  <th className="py-2 px-3">RI</th>
+                  <th className="py-2 pl-3">Mean Trip</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.name} className="border-b border-[#2A2F2C]/60">
+                    <td className="py-2.5 pr-3">
+                      <div className="font-medium text-[#F3EFE6]">{row.name}</div>
+                      <div className="text-[11px] text-[#8F968E]">{row.description}</div>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[#C7C2B6]">{row.ablated_count.toLocaleString()}</td>
+                    <td className="py-2.5 px-3 font-mono text-[#4DC49C]">{(row.lcc_fraction * 100).toFixed(1)}%</td>
+                    <td className="py-2.5 px-3 font-mono text-[#C7C2B6]">{row.components ?? "N/A"}</td>
+                    <td className="py-2.5 px-3 font-mono text-[#D99B26]">
+                      {row.ri != null ? row.ri.toFixed(4) : "N/A"}
+                    </td>
+                    <td className="py-2.5 pl-3 font-mono text-[#C7C2B6]">
+                      {row.avg_path_length != null ? formatDuration(row.avg_path_length) : "N/A"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <a
+              download="scenarios.csv"
+              className="inline-block font-mono text-xs text-[#D99B26] hover:underline"
+              href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv.map(row => row.join(",")).join("\n"))}
+            >
+              Download comparison CSV
+            </a>
+          </div>
+          <ProvenanceBadge provenance={scenarios?.data_provenance} />
+        </section>
+      )}
+    </div>
   );
 }
 

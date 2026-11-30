@@ -182,10 +182,13 @@ export interface ScenarioResult {
   ablated_count: number;
   ri: number | null;
   lcc_fraction: number;
+  components?: number;
   avg_path_length: number | null;
+  unreachable_fraction?: number | null;
+  reachable_path_inflation?: number | null;
 }
 
-export interface MultiScenarioResponse {
+export interface MultiScenarioResponse extends MaybeProvenanced {
   scenarios: ScenarioResult[];
 }
 
@@ -386,7 +389,7 @@ export interface AblateStrategyResult {
   winner_label?: string;
 }
 
-export interface AblateCompareResponse {
+export interface AblateCompareResponse extends MaybeProvenanced {
   strategies: AblateStrategyResult[];
   baseline_avg_path: number | null;
   top_n: number;
@@ -723,11 +726,127 @@ export async function chatWithCopilot(
 
 // ── Reports API ────────────────────────────────────────────────────────────
 
-export async function generateReport(city_name: string, sections: string[], timeline_seed_nodes: string[] = []): Promise<Blob> {
+export interface ReportScenarioOptions {
+  rain_days?: number;
+  water_rise_m?: number;
+  recovery_days?: number;
+  repair_rate?: number;
+}
+
+export interface ReportDailyStep {
+  day: number;
+  phase: string;
+  depth_m: number;
+  water_level_asl_m: number;
+  closed_junctions: number;
+  surviving_junctions: number;
+  lcc_size: number;
+  lcc_fraction: number;
+  num_components: number;
+  severed_segments: number;
+  hospitals_affected: number;
+}
+
+export interface ReportDepthSweepRow {
+  depth_m: number;
+  water_level_asl_m: number;
+  closed_junctions: number;
+  severed_segments: number;
+  lcc_fraction: number;
+  num_components: number;
+  hospitals_affected: number;
+}
+
+export interface ReportPreviewResponse extends MaybeProvenanced {
+  city_name: string;
+  scenario_params: {
+    rain_days: number;
+    water_rise_m: number;
+    recovery_days: number;
+    repair_rate: number;
+  };
+  global_resilience: {
+    score: number;
+    metrics: GraphMetrics;
+    articulation_points_count: number;
+  };
+  flood_analysis: {
+    dem_available: boolean;
+    dem_error?: string;
+    elevation_bounds_m?: { min: number; max: number };
+    sampled_junctions?: number;
+    unknown_elevation_junctions?: number;
+    peak_depth_m?: number;
+    peak_water_level_asl_m?: number;
+    max_junction_depth_m?: number;
+    peak_topology?: {
+      closed_junctions: number;
+      surviving_junctions: number;
+      lcc_size: number;
+      lcc_fraction: number;
+      num_components: number;
+      severed_segments: number;
+    };
+    routing_impact?: {
+      resilience_index: number | null;
+      baseline_avg_path_s: number | null;
+      perturbed_avg_path_s: number | null;
+      unreachable_fraction: number | null;
+      reachable_path_inflation: number | null;
+      pairs_evaluated: number;
+      pairs_severed: number;
+    };
+    daily_schedule?: ReportDailyStep[];
+    depth_sweep?: ReportDepthSweepRow[];
+    facility_impact?: {
+      available: boolean;
+      total_hospitals?: number;
+      flooded_hospitals?: number;
+      operational_hospitals?: number;
+      total_emergency_stations?: number;
+      flooded_emergency_stations?: number;
+      operational_emergency_stations?: number;
+      dry_junctions_losing_hospital_access?: number;
+      total_junctions_losing_hospital_access?: number;
+      baseline_mean_hospital_dist_m?: number | null;
+      peak_mean_hospital_dist_m?: number | null;
+    };
+  };
+  timeline_data: TimelineStep[] | null;
+  top_gatekeepers: Array<{
+    node_id: string;
+    centrality: number;
+    x: number;
+    y: number;
+    elevation_m?: number | null;
+    flooded_at_peak?: boolean;
+    depth_at_peak_m?: number;
+  }>;
+  data_coverage: Record<string, boolean>;
+}
+
+export async function previewReport(
+  city_name: string,
+  sections: string[],
+  timeline_seed_nodes: string[] = [],
+  options: ReportScenarioOptions = {},
+): Promise<ReportPreviewResponse> {
+  return request<ReportPreviewResponse>(`/reports/preview`, {
+    method: "POST",
+    body: JSON.stringify({ city_name, sections, timeline_seed_nodes, ...options }),
+  });
+}
+
+export async function generateReport(
+  city_name: string,
+  sections: string[],
+  timeline_seed_nodes: string[] = [],
+  options: ReportScenarioOptions = {},
+): Promise<Blob> {
   const res = await fetch(`${BASE}/reports/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ city_name, sections, timeline_seed_nodes }),
+    body: JSON.stringify({ city_name, sections, timeline_seed_nodes, ...options }),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => res.statusText);

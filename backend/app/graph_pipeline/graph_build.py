@@ -4,6 +4,7 @@ Also provides GraphStore — an in-memory singleton holding the active graphs.
 """
 import json
 import logging
+import math
 import os
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, Tuple
@@ -18,6 +19,8 @@ AOI_SOUTH = float(os.getenv("AOI_SOUTH", 12.92))
 AOI_WEST  = float(os.getenv("AOI_WEST",  77.57))
 AOI_NORTH = float(os.getenv("AOI_NORTH", 12.99))
 AOI_EAST  = float(os.getenv("AOI_EAST",  77.64))
+# Per-node buffer radius in metres for OSMnx intersection consolidation (12m merges nodes within ~24m).
+OSM_CONSOLIDATION_TOLERANCE_M = float(os.getenv("OSM_CONSOLIDATION_TOLERANCE_M", 12.0))
 
 
 # ── Graph Store ───────────────────────────────────────────────────────────────
@@ -174,6 +177,21 @@ def _path_length(path) -> float:
 
 # ── GeoJSON serialization ─────────────────────────────────────────────────────
 
+def _to_json_safe(value: Any) -> Any:
+    """Convert NumPy scalars and nested containers into plain JSON-serializable Python types."""
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        return float(value)
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, (list, tuple)):
+        return [_to_json_safe(v) for v in value]
+    if isinstance(value, dict):
+        return {str(k): _to_json_safe(v) for k, v in value.items()}
+    return value
+
+
 def graph_to_geojson(G: nx.Graph) -> dict:
     """
     Convert a NetworkX graph to a GeoJSON FeatureCollection.
@@ -182,16 +200,16 @@ def graph_to_geojson(G: nx.Graph) -> dict:
     features = []
 
     for node_id, data in G.nodes(data=True):
-        lon = data.get("x", 0)
-        lat = data.get("y", 0)
+        lon = float(data.get("x", 0))
+        lat = float(data.get("y", 0))
         features.append({
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [lon, lat]},
             "properties": {
                 "id": str(node_id),
                 "type": "node",
-                "degree": G.degree(node_id),
-                **{k: v for k, v in data.items() if k not in ("x", "y")},
+                "degree": int(G.degree(node_id)),
+                **{k: _to_json_safe(v) for k, v in data.items() if k not in ("x", "y")},
             },
         })
 
@@ -206,16 +224,16 @@ def graph_to_geojson(G: nx.Graph) -> dict:
         if "geometry" in data:
             import shapely.geometry
             if isinstance(data["geometry"], shapely.geometry.LineString):
-                coords = list(data["geometry"].coords)
+                coords = [[float(x), float(y)] for x, y in data["geometry"].coords]
             else:
                 coords = [
-                    [u_data.get("x", 0), u_data.get("y", 0)],
-                    [v_data.get("x", 0), v_data.get("y", 0)],
+                    [float(u_data.get("x", 0)), float(u_data.get("y", 0))],
+                    [float(v_data.get("x", 0)), float(v_data.get("y", 0))],
                 ]
         else:
             coords = [
-                [u_data.get("x", 0), u_data.get("y", 0)],
-                [v_data.get("x", 0), v_data.get("y", 0)],
+                [float(u_data.get("x", 0)), float(u_data.get("y", 0))],
+                [float(v_data.get("x", 0)), float(v_data.get("y", 0))],
             ]
 
         features.append({
@@ -229,8 +247,8 @@ def graph_to_geojson(G: nx.Graph) -> dict:
                 "target": str(v),
                 "type": "edge",
                 "highway": str(hw),
-                "length": data.get("length", 0),
-                "weight": data.get("weight", 0),
+                "length": float(data.get("length", 0)),
+                "weight": float(data.get("weight", 0)),
             },
         })
 
@@ -269,7 +287,8 @@ def _parse_speed_limit(data: dict) -> float:
     return 30.0
 
 def _stamp_provenance(G: nx.Graph, artifact: str, osmnx_version: str = None,
-                      downloaded_utc: str = None) -> None:
+                      downloaded_utc: str = None,
+                      consolidation_tolerance_m: Optional[float] = None) -> None:
     """
     Record, on the graph itself, exactly which artifact is being analysed.
 
@@ -282,14 +301,161 @@ def _stamp_provenance(G: nx.Graph, artifact: str, osmnx_version: str = None,
         "south": AOI_SOUTH, "west": AOI_WEST, "north": AOI_NORTH, "east": AOI_EAST,
     })
     G.graph.setdefault("network_type", "drive")
+    if consolidation_tolerance_m is not None:
+        G.graph.setdefault("consolidation_tolerance_m", float(consolidation_tolerance_m))
     if osmnx_version:
         G.graph.setdefault("osmnx_version", osmnx_version)
     if downloaded_utc:
         G.graph.setdefault("downloaded_utc", downloaded_utc)
+    tol_suffix = f":tol={float(consolidation_tolerance_m):g}m" if consolidation_tolerance_m else ""
     G.graph.setdefault(
         "source_id",
-        f"osm:drive:{AOI_SOUTH},{AOI_WEST},{AOI_NORTH},{AOI_EAST}",
+        f"osm:drive:{AOI_SOUTH},{AOI_WEST},{AOI_NORTH},{AOI_EAST}{tol_suffix}",
     )
+
+
+def _haversine_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    """Great-circle distance in metres between two WGS84 points."""
+    earth_r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2.0 * earth_r * math.asin(math.sqrt(a))
+
+
+def _find_oneway_junction_clusters(
+    G_osm: nx.MultiDiGraph,
+    tolerance_m: float,
+) -> list[list]:
+    """
+    Identify compact multi-node intersections connected by short oneway carriageway segments.
+
+    Using bounded complete-linkage clusters over oneway=True connectors merges divided
+    carriageways and roundabouts (like South End Circle) into single intersection nodes
+    without transitively chaining narrow residential alleys across city blocks.
+    """
+    if tolerance_m <= 0:
+        return []
+
+    scale = tolerance_m / 12.0
+    max_edge_m = 28.0 * scale
+    max_diam_m = 36.0 * scale
+    max_cluster_size = 10
+
+    adj_short = nx.Graph()
+    for u, v, d in G_osm.edges(data=True):
+        if u != v and d.get("oneway") is True and float(d.get("length", 9999)) <= max_edge_m:
+            adj_short.add_edge(u, v)
+
+    clusters: list[list] = []
+    for comp in nx.connected_components(adj_short):
+        remaining = set(comp)
+        while remaining:
+            seed = min(remaining, key=str)
+            cluster = [seed]
+            remaining.remove(seed)
+            changed = True
+            while changed and len(cluster) < max_cluster_size:
+                changed = False
+                for cand in sorted(remaining, key=str):
+                    if not any(adj_short.has_edge(cand, m) for m in cluster):
+                        continue
+                    cx = float(G_osm.nodes[cand].get("x", 0.0))
+                    cy = float(G_osm.nodes[cand].get("y", 0.0))
+                    if all(
+                        _haversine_m(
+                            cx,
+                            cy,
+                            float(G_osm.nodes[m].get("x", 0.0)),
+                            float(G_osm.nodes[m].get("y", 0.0)),
+                        )
+                        <= max_diam_m
+                        for m in cluster
+                    ):
+                        cluster.append(cand)
+                        remaining.remove(cand)
+                        changed = True
+                        break
+            if len(cluster) > 1:
+                clusters.append(cluster)
+    return clusters
+
+
+def _consolidate_and_normalize_osm(ox, G_osm: nx.MultiDiGraph, tolerance_m: float) -> nx.MultiGraph:
+    """Merge divided-carriageway intersections with diameter bounds and standardize attributes."""
+    import shapely.geometry
+
+    clusters = _find_oneway_junction_clusters(G_osm, tolerance_m)
+    logger.info(
+        "Found %d compact oneway junction clusters (%d nodes) at tolerance=%.1fm",
+        len(clusters),
+        sum(len(c) for c in clusters),
+        tolerance_m,
+    )
+
+    Gu = ox.convert.to_undirected(G_osm)
+    node_to_rep: Dict[Any, Tuple[Any, float, float, list]] = {}
+    for cluster in clusters:
+        rep = cluster[0]
+        cx = sum(float(Gu.nodes[n].get("x", 0.0)) for n in cluster) / len(cluster)
+        cy = sum(float(Gu.nodes[n].get("y", 0.0)) for n in cluster) / len(cluster)
+        for n in cluster:
+            node_to_rep[n] = (rep, cx, cy, cluster)
+
+    G = nx.MultiGraph(**Gu.graph)
+    for n, data in Gu.nodes(data=True):
+        if n in node_to_rep:
+            rep, cx, cy, cluster = node_to_rep[n]
+            if rep in G:
+                continue
+            nd = {k: _to_json_safe(v) for k, v in Gu.nodes[rep].items()}
+            nd["x"] = float(cx)
+            nd["y"] = float(cy)
+            nd["osmid_original"] = [_to_json_safe(orig) for orig in cluster]
+            G.add_node(rep, **nd)
+        else:
+            nd = {k: _to_json_safe(v) for k, v in data.items()}
+            nd["x"] = float(data.get("x", data.get("lon", 0.0)))
+            nd["y"] = float(data.get("y", data.get("lat", 0.0)))
+            G.add_node(n, **nd)
+
+    for u, v, data in Gu.edges(data=True):
+        ru = node_to_rep[u][0] if u in node_to_rep else u
+        rv = node_to_rep[v][0] if v in node_to_rep else v
+        if ru == rv:
+            continue
+
+        ed = {k: (_to_json_safe(val) if k != "geometry" else val) for k, val in data.items()}
+        if "geometry" in ed and isinstance(ed["geometry"], shapely.geometry.LineString):
+            coords = list(ed["geometry"].coords)
+            if len(coords) >= 2:
+                ux, uy = G.nodes[ru]["x"], G.nodes[ru]["y"]
+                vx, vy = G.nodes[rv]["x"], G.nodes[rv]["y"]
+                orig_ux, orig_uy = float(Gu.nodes[u].get("x", 0.0)), float(Gu.nodes[u].get("y", 0.0))
+                d_start_u = (coords[0][0] - orig_ux) ** 2 + (coords[0][1] - orig_uy) ** 2
+                d_end_u = (coords[-1][0] - orig_ux) ** 2 + (coords[-1][1] - orig_uy) ** 2
+                if d_start_u <= d_end_u:
+                    if u in node_to_rep:
+                        coords[0] = (ux, uy)
+                    if v in node_to_rep:
+                        coords[-1] = (vx, vy)
+                else:
+                    if v in node_to_rep:
+                        coords[0] = (vx, vy)
+                    if u in node_to_rep:
+                        coords[-1] = (ux, uy)
+                ed["geometry"] = shapely.geometry.LineString(coords)
+
+        length = float(ed.get("length", 1.0))
+        ed["weight"] = length
+        ed["length"] = length
+        speed = float(_parse_speed_limit(ed))
+        ed["speed_kph"] = speed
+        ed["time_s"] = length / (speed * 1000 / 3600)
+        G.add_edge(ru, rv, **ed)
+
+    return G
 
 
 async def _load_osm_graph() -> nx.Graph:
@@ -320,8 +486,8 @@ async def _load_osm_graph() -> nx.Graph:
         updated = False
         for u, v, data in G.edges(data=True):
             if "time_s" not in data:
-                length = data.get("length", 1.0)
-                speed = _parse_speed_limit(data)
+                length = float(data.get("length", 1.0))
+                speed = float(_parse_speed_limit(data))
                 data["speed_kph"] = speed
                 data["time_s"] = length / (speed * 1000 / 3600)
                 updated = True
@@ -337,24 +503,16 @@ async def _load_osm_graph() -> nx.Graph:
         network_type="drive",
         simplify=True,
     )
-    G = ox.convert.to_undirected(G_osm)
+    tol = OSM_CONSOLIDATION_TOLERANCE_M
+    G = _consolidate_and_normalize_osm(ox, G_osm, tol)
     G.graph["is_osm_fallback"] = True
-    _stamp_provenance(G, artifact=cache_path, osmnx_version=ox.__version__,
-                      downloaded_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-
-    # Standardize node attributes
-    for node_id, data in G.nodes(data=True):
-        data["x"] = data.get("x", data.get("lon", 0.0))
-        data["y"] = data.get("y", data.get("lat", 0.0))
-
-    # Standardize edge attributes
-    for u, v, data in G.edges(data=True):
-        length = data.get("length", 1.0)
-        data["weight"] = length
-        data["length"] = length
-        speed = _parse_speed_limit(data)
-        data["speed_kph"] = speed
-        data["time_s"] = length / (speed * 1000 / 3600)
+    _stamp_provenance(
+        G,
+        artifact=cache_path,
+        osmnx_version=ox.__version__,
+        downloaded_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        consolidation_tolerance_m=tol,
+    )
 
     with open(cache_path, "wb") as f:
         pickle.dump(G, f)

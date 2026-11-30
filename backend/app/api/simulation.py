@@ -335,8 +335,8 @@ def ablate_compare(req: CompareRequest):
         "components": compute_graph_metrics(G_rand, fast=True)["num_components"],
     })
 
-    # Baseline (no ablation)
-    baseline_path = compute_resilience_index(G, G)["baseline_avg_path"]
+    # Baseline (no ablation) - reuse baseline mean computed during strategy runs
+    baseline_path = ri_bc["baseline_avg_path"]
 
     # Most impactful strategy = lowest resilience index. The label reports the measured
     # ratio of connectivity loss relative to the random-failure control, in whichever
