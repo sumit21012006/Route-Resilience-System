@@ -42,21 +42,21 @@ The present system supports Bengaluru and Pune profiles. Bengaluru is the primar
 
 Use these four boxes on the **Our Solution** slide instead of repeating the same road-extraction point.
 
-### AI-based road extraction
+### INTEGRATED ROAD EXTRACTION & GRAPH INTELLIGENCE
 
-**Pretrained SegFormer converts uploaded satellite imagery into road-probability masks using resolution-preserving tiled inference.**
+**AI-powered extraction of road-probability masks from satellite imagery, followed by skeletonization and bounded healing to build reviewable vector networks.**
 
-### Topology-aware reconstruction
+### DISASTER-AWARE NETWORK STRESS TESTING
 
-**Skeletonization and bounded gap healing transform road pixels into a reviewable node-edge network for connectivity analysis.**
+**Graph-based simulation of junction closures, cascading stress and terrain-based flood exposure to reveal bottlenecks, fragmented zones and access loss.**
 
-### Disaster stress testing
+### RESILIENCE-BASED EMERGENCY ROUTING
 
-**Junction closures, cascading stress, and terrain-based flood exposure reveal bottlenecks, disconnected areas, and route disruption.**
+**Comparison of baseline and disrupted routes to identify detours, unreachable locations and practical alternatives for emergency access.**
 
-### Explainable decision support
+### EXPLAINABLE MULTI-CITY DECISION SUPPORT
 
-**Interactive maps compare routes and scenarios while provenance labels distinguish measured, derived, synthetic, and unavailable evidence.**
+**Interactive Bengaluru and Pune analysis with centrality maps, scenario comparison, Grad-CAM and provenance labels for transparent planning.**
 
 ---
 
