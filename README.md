@@ -1,30 +1,48 @@
 # Route Resilience System
 
-Route Resilience System is a course project for analysing how an urban road network responds to disruption. It combines an OpenStreetMap-based Bengaluru simulation with an experimental satellite-image road-segmentation workflow.
+Route Resilience System is a decision-support course project for analysing how an urban road network responds to closures, flooding, and traffic demand. It combines OpenStreetMap road graphs for Bengaluru and Pune with an experimental SegFormer road-segmentation workflow for uploaded satellite images.
 
-## Features
+## Available features
 
-- Interactive road-network map with graph source and provenance details.
-- Shortest-path and alternative-route comparison after selected junction closures.
-- Critical-junction analysis using approximate betweenness centrality.
-- Cascading-closure scenario based on centrality after each graph perturbation.
-- Relative-depth terrain exposure scenario when a DEM is installed.
-- Facility accessibility and equity analysis when the required source data are installed.
-- Satellite-image road segmentation with a pretrained SegFormer MIT-B2 checkpoint.
-- Resolution-preserving sliding-window inference with Gaussian blending, configurable overlap, batch size, and optional flip TTA.
-- Image-mask explanation view, skeleton graph construction, and bounded topology healing. This experimental image graph is separate from the Bengaluru OSM graph.
+- Interactive city road atlas with junction and segment inspection.
+- Betweenness criticality, articulation points, graph metrics, and provenance.
+- Junction-closure ablation and cascading-failure simulation.
+- Emergency routing, alternative routes, meeting-point selection, and relief-camp allocation.
+- Relative flood-depth exposure using city-specific DEM rasters.
+- Traffic-impact modelling using clearly labelled synthetic OD demonstrations when explicitly enabled.
+- Hospital, fire-station, and police accessibility from cached or live OpenStreetMap facilities.
+- Single-image road segmentation with a pretrained SegFormer MIT-B2 checkpoint.
+- Resolution-preserving tiled inference, Gaussian overlap blending, confidence maps, Grad-CAM, skeleton graph extraction, and bounded topology healing.
+- Optional Groq-backed planning copilot when an API key is supplied.
 
-## Project structure
+## Repository layout
 
 | Location | Purpose |
 |---|---|
-| `backend/` | FastAPI API, simulations, graph pipeline, ML pipeline, tests |
+| `backend/` | FastAPI service, graph algorithms, simulation, ML inference/training, and tests |
 | `frontend/` | Next.js dashboard |
-| `notebooks/route_resilience_native_training_colab.ipynb` | Colab GPU notebook for native-resolution SegFormer training |
-| `backend/data/` | Local datasets, checkpoints, and optional simulation artifacts; excluded from Git |
+| `backend/data/` | Bundled city graphs, DEMs, synthetic OD fixtures, and data documentation |
+| `notebooks/04_full_data_preprocessing_pipeline.ipynb` | Native-resolution data preparation and feature engineering |
+| `notebooks/05_segmentation_training_and_evaluation.ipynb` | Training, validation, XAI, and topology evaluation |
+| `notebooks/route_resilience_native_training_colab.ipynb` | Colab GPU training workflow |
+| `notebooks/route_resilience_kaggle.ipynb` | Kaggle GPU fine-tuning workflow |
 | `docs/Route_Resilience_IEEE_Report.tex` | IEEE-format project report source |
+| `docs/Route_Resilience_Viva_Talking_Script.md` | Demonstration script and viva preparation |
 
-## Run locally on Windows
+## Faculty package: fastest setup on Windows
+
+The faculty ZIP includes the deployed checkpoint, Bengaluru and Pune graphs, and both DEMs. Extract it to a normal writable folder, open PowerShell in that folder, then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup_faculty.ps1
+powershell -ExecutionPolicy Bypass -File .\start_demo.ps1
+```
+
+The setup script creates `backend/.venv`, installs the ML-enabled backend requirements, installs frontend packages with `npm ci`, and creates local environment files from the committed examples. The first installation needs internet access and several gigabytes of free disk space because PyTorch is included. After both servers start, open `http://localhost:3000`.
+
+Prerequisites: 64-bit Python 3.10-3.12, Node.js 20 LTS or newer, npm, and Windows PowerShell. An NVIDIA GPU is optional; CPU inference works but is slower.
+
+## Manual setup
 
 Open two PowerShell terminals from the repository root.
 
@@ -32,7 +50,7 @@ Open two PowerShell terminals from the repository root.
 
 ```powershell
 cd backend
-py -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements-ml.txt
@@ -40,13 +58,14 @@ Copy-Item .env.example .env
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Open `http://127.0.0.1:8000/docs` to inspect the API. The first Bengaluru graph load uses the included OSM cache if it is available; another city requires network access to OpenStreetMap/Overpass.
+Open `http://127.0.0.1:8000/docs` for the API schema.
 
 ### Frontend
 
 ```powershell
 cd frontend
-npm install
+npm ci
+Copy-Item .env.local.example .env.local
 npm run dev
 ```
 
@@ -54,17 +73,15 @@ Open `http://localhost:3000`.
 
 ## Environment configuration
 
-Create `backend/.env` from `backend/.env.example`. The important settings are:
+Create `backend/.env` from `backend/.env.example`. The defaults run the Bengaluru demonstration:
 
 ```dotenv
-# Bengaluru study area
 STUDY_AREA=bengaluru
 AOI_SOUTH=12.9200
 AOI_WEST=77.5700
 AOI_NORTH=12.9900
 AOI_EAST=77.6400
 
-# Experimental road-mask model
 ENABLE_ML=true
 MODEL_VARIANT=segformer
 MODEL_ENCODER=mit-b2
@@ -74,62 +91,33 @@ INFERENCE_OVERLAP=0.5
 INFERENCE_BATCH_SIZE=4
 INFERENCE_FLIP_TTA=false
 
-# Optional, clearly labelled synthetic traffic demonstration -- not survey data
 ALLOW_SYNTHETIC_OD=false
+GROQ_API_KEY=
 ```
 
-The checkpoint is local and deliberately excluded from Git. If it is absent, image segmentation reports that the model is unavailable while OSM-based graph tools continue to work. Keep `INFERENCE_FLIP_TTA=false` for normal website use; it increases inference time and is intended for evaluation.
+Set `STUDY_AREA=pune` and restart the backend to load the bundled Pune graph and `dem_pune.tif`. Named study areas select their saved graph and DEM; the four AOI coordinates are used for external facility queries. For a new city, use `STUDY_AREA=custom`, update all four `AOI_*` values, and allow the backend to download an OpenStreetMap graph.
 
-### Change city
+Set `ALLOW_SYNTHETIC_OD=true` only for the labelled classroom traffic demonstration. The included OD matrices are generated gravity-model examples, not survey observations and not valid planning evidence.
 
-Set `STUDY_AREA=pune` or `STUDY_AREA=bengaluru`, restart the backend, and reload the page. For a custom place, set `STUDY_AREA=custom` and update all four `AOI_*` values together. A new bounding box creates a different OSM graph and invalidates graph metrics cached for Bengaluru. Flood analysis also requires a DEM covering the new area.
+Keep `INFERENCE_FLIP_TTA=false` for normal use. TTA can improve evaluation stability but increases latency. If CUDA-enabled PyTorch is installed, the model automatically uses the GPU.
 
-## Optional simulation data
+## Data availability and provenance
 
-Several features return an explicit data-unavailable result until their source files are installed:
+The repository/faculty package contains the two city road graphs, Bengaluru and Pune DEMs, cached demonstration facilities, and synthetic OD fixtures. Missing optional inputs return an explicit data-unavailable response instead of fabricated values. See [`backend/data/README.md`](backend/data/README.md) for schemas, provenance, and limitations.
 
-| Feature | Required local artifact |
-|---|---|
-| Flood exposure | `backend/data/rasters/dem.tif` |
-| Traffic impact | `backend/data/census/od_matrix.csv` |
-
-For a classroom-only traffic demonstration without a survey, generate deterministic synthetic matrices from the saved city road graphs, then opt in explicitly:
-
-```powershell
-cd backend
-.\.venv\Scripts\python.exe scripts\generate_synthetic_od.py --city bengaluru
-.\.venv\Scripts\python.exe scripts\generate_synthetic_od.py --city pune
-```
-
-Set `ALLOW_SYNTHETIC_OD=true` and select the matching `STUDY_AREA`. The API labels every resulting traffic response as `synthetic`; the generated trip counts are a gravity-model illustration, not measured traffic or a valid planning estimate.
-| Road-condition forecast | `backend/data/infrastructure/road_conditions.csv` |
-| Accessibility/equity | population and facility data described by the API response |
-
-See [`backend/data/README.md`](backend/data/README.md) for expected schemas and provenance rules.
-
-## Share the training notebook
-
-Commit and push this repository, then send your teammate the GitHub repository URL. They can download the notebook directly from `notebooks/route_resilience_native_training_colab.ipynb` or open it in Colab.
-
-The notebook itself is small; the dataset and checkpoints are not. To run it, your teammate needs access to the same Drive folder structure used by the notebook:
+The deployed model checkpoint is intentionally excluded from ordinary Git history because it is about 105 MB. It is included in the faculty ZIP at:
 
 ```text
-MyDrive/RouteResilience/
-  repo/route_resilience_colab_source.zip
-  data/spacenet_roads/native_archive_parts/
-  checkpoints_protected/checkpoint_parts/
-  results/
+backend/data/checkpoints_protected/stratified_segformer_mit_b2.pth
 ```
 
-Share that `RouteResilience` Drive folder with them, or ask them to create the same structure using their own authorised SpaceNet data and checkpoint. The notebook validates archive parts and the protected checkpoint hash before training. For website deployment only, they need the reassembled `stratified_segformer_mit_b2.pth` checkpoint, not the 2.7 GB native training archive.
+## Training and evaluation
 
-## Training and interruption behaviour
+The deployed MIT-B2 model was selected on validation data from a leakage-safe multi-city SpaceNet split. The completed ablation table and the IEEE report describe the measured configuration. The native-resolution run stopped after early stopping; its best checkpoint was epoch 11. Training scripts save the best model and history, but they do not save optimizer/scheduler/RNG state, so an interrupted run can be fine-tuned from saved weights but cannot be resumed exactly.
 
-The current trainer saves the **best validation checkpoint**: model weights, architecture metadata, selected threshold, and validation metrics. It does not save optimizer state, scheduler state, or random-generator state. Therefore an interrupted run cannot continue exactly from its last epoch. You can use the saved best checkpoint for inference, but restarting training currently begins from epoch 1.
+Use the preprocessing and training notebooks for a reproducible walkthrough. Large SpaceNet source imagery is not distributed in Git or the faculty runtime package.
 
-For long runs, use the Colab notebook because it writes the best checkpoint directly to Drive after each validation improvement. Do not overwrite the deployed checkpoint until a completed validation and test comparison supports replacement.
-
-## Test and build checks
+## Verification
 
 ```powershell
 cd backend
@@ -139,6 +127,6 @@ cd ..\frontend
 npm run build
 ```
 
-## Scope
+## Scope and limitations
 
-The Bengaluru workflow is a scenario-analysis tool built on mapped roads. The satellite workflow is an experimental road detector trained on a limited SpaceNet subset. Outputs from uploaded imagery should be reviewed before being used to change a geographic road graph or make planning decisions.
+The city simulations operate on mapped OpenStreetMap roads. The Vision page is a separate experimental detector trained on a limited SpaceNet subset; it does not automatically replace the city graph. Uploaded imagery, synthetic traffic, flood exposure, and generated recommendations require human review before any real planning use.

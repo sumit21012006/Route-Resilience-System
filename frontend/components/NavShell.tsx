@@ -35,19 +35,6 @@ function NavIcon({ id, active }: { id: string; active: boolean }) {
           <circle cx="12" cy="12" r="2.8" />
         </svg>
       );
-    case "/analytics":
-      return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 16c2.5-5 4.5-6 7-2s4.5 2 6.5-4 3-3 4.5-4" />
-        </svg>
-      );
-    case "/reports":
-      return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 4h8l4 4v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
-          <path d="M8 13h8M8 17h5" />
-        </svg>
-      );
     default:
       return (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -62,8 +49,6 @@ const NAV = [
   { href: "/map", label: "Atlas" },
   { href: "/simulate", label: "Simulate" },
   { href: "/explain", label: "Vision" },
-  { href: "/analytics", label: "Analytics" },
-  { href: "/reports", label: "Reports" },
   { href: "/copilot", label: "Copilot" },
 ];
 

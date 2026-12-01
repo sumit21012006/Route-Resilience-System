@@ -8,7 +8,7 @@ README for their shared Drive location.
 
 | Artifact | Path | Used by |
 |---|---|---|
-| Digital elevation model | `rasters/dem.tif` | Flood exposure |
+| Digital elevation models | `rasters/dem.tif`, `rasters/dem_pune.tif` | Flood exposure for the selected study area |
 | OD matrix | `census/od_matrix.csv` | Traffic-impact simulation |
 | Road conditions | `infrastructure/road_conditions.csv` | Road-condition forecasting |
 | WorldPop/census data | `infrastructure/worldpop_bengaluru.csv` | Accessibility/equity analysis |
@@ -23,6 +23,7 @@ demonstrations. They are snapshots, not live operational feeds.
 | Files | Coverage | Source and attribution | Purpose |
 |---|---|---|---|
 | `rasters/dem.tif` | 12--13°N, 77--78°E | SRTM-derived 1-arc-second elevation tile; public-domain US government elevation data | Terrain sampling for the Bengaluru flood simulation |
+| `rasters/dem_pune.tif` | Pune AOI: 18.4832--18.5471°N, 73.8129--73.8868°E | SRTM-derived 1-arc-second elevation tile; public-domain US government elevation data | Terrain sampling for the Pune flood simulation |
 | `graphs/osm_fallback.gpickle`, `graphs/osm_fallback_criticality.pickle` | Bengaluru AOI: 12.92, 77.57, 12.99, 77.64 | OpenStreetMap contributors, ODbL | Default road network and precomputed criticality cache |
 | `cache/facilities_*.json` | Same Bengaluru AOI | OpenStreetMap contributors, obtained through Overpass API, ODbL | Hospital/clinic, fire-station and police layers when Overpass is unavailable |
 | `graphs/osm_pune.gpickle` | Pune AOI: 18.485, 73.815, 18.545, 73.885 | OpenStreetMap contributors, ODbL | Optional saved graph for the Pune study area |

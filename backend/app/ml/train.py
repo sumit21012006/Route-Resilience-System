@@ -243,6 +243,14 @@ def train(args):
     val_loader, test_loader = _loader(datasets["val"], args), _loader(datasets["test"], args)
     weights = None if args.from_scratch else "imagenet"
     model = build_model(args.variant, args.encoder, weights=weights).to(args.device)
+    if args.init_checkpoint:
+        initial = torch.load(args.init_checkpoint, map_location="cpu", weights_only=True)
+        for key in ("variant", "encoder", "tile_size"):
+            if key in initial and initial[key] != getattr(args, key):
+                raise ValueError(f"Initial checkpoint {key} differs from training configuration")
+        model.load_state_dict(initial["model_state_dict"], strict=True)
+        logger.info("Fine-tuning checkpoint %s (epoch=%s); fresh optimizer and schedule",
+                    args.init_checkpoint, initial.get("epoch"))
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
     criterion = DiceBCELoss(pos_weight=args.pos_weight).to(args.device)
@@ -250,6 +258,7 @@ def train(args):
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     best_score, best_metrics, epochs_without_improvement, completed_epochs = -1.0, None, 0, 0
+    history = []
     for epoch in range(1, args.epochs + 1):
         model.train()
         epoch_started = time.perf_counter()
@@ -283,6 +292,9 @@ def train(args):
         completed_epochs = epoch
         logger.info("Epoch %03d/%d loss=%.4f", epoch, args.epochs, train_loss / batches)
         _log_metrics("Validation", val_metrics)
+        history.append({"epoch": epoch, "train_loss": train_loss / batches,
+                        "lr": optimizer.param_groups[0]["lr"], "validation": val_metrics})
+        checkpoint_path.with_suffix(".history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
 
         score = val_metrics["road_present_mean_iou"]
         if score is None:
@@ -305,7 +317,7 @@ def train(args):
     state = torch.load(checkpoint_path, map_location=args.device, weights_only=True)
     model.load_state_dict(state["model_state_dict"])
     test_metrics = None
-    if test_loader is not None:
+    if test_loader is not None and not args.skip_test:
         test_metrics, _, _, _ = evaluate(model, test_loader, args, threshold=float(state["threshold"]))
         _log_metrics("Test", test_metrics)
     results = {"checkpoint": str(checkpoint_path), "split_mode": args.split_mode,
@@ -313,6 +325,7 @@ def train(args):
                "pos_weight": args.pos_weight, "strong_aug": args.strong_aug, "tta": args.tta,
                "epochs_completed": completed_epochs, "best_epoch": int(state["epoch"]),
                "validation": best_metrics, "test": test_metrics}
+    results["initial_checkpoint"] = args.init_checkpoint
     if args.metrics_output:
         output = Path(args.metrics_output)
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -339,6 +352,8 @@ def build_parser():
     parser.add_argument("--encoder", default="resnet34")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--from-scratch", action="store_true")
+    parser.add_argument("--init-checkpoint", help="Fine-tune saved weights with a fresh optimizer; not an exact resume")
+    parser.add_argument("--skip-test", action="store_true", help="Validation-only experiment; reserve test for a final candidate")
     parser.add_argument("--strong-aug", action="store_true")
     parser.add_argument("--tta", action="store_true")
     parser.add_argument("--early-stopping-patience", type=int, default=15)

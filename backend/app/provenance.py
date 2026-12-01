@@ -44,6 +44,12 @@ def data_path(*parts: str) -> str:
     return os.path.join(DATA_DIR, *parts)
 
 
+def selected_dem_relative_path() -> str:
+    """Return the bundled DEM that belongs to the configured study area."""
+    study_area = os.getenv("STUDY_AREA", "custom").strip().lower()
+    return "rasters/dem_pune.tif" if study_area == "pune" else "rasters/dem.tif"
+
+
 # ── Registry of the real-world artifacts this system consumes ─────────────────
 # Each entry: logical name -> (relative path under backend/data, description).
 # Nothing here ships with the repository; see data/README.md for how to obtain
@@ -55,7 +61,7 @@ ARTIFACTS: Dict[str, Dict[str, str]] = {
         "obtain": "python scripts/download_data.py (requires network access to Overpass)",
     },
     "dem": {
-        "path": "rasters/dem.tif",
+        "path": selected_dem_relative_path(),
         "description": "Digital elevation model covering the AOI, metres above sea level.",
         "obtain": "Bhuvan CartoDEM or SRTM tile clipped to the AOI bbox.",
     },

@@ -1,4 +1,4 @@
-# Core: graph construction, resilience simulation, API, reports.
+# Core: graph construction, resilience simulation, and API.
 # This is everything the resilience engine needs. It does NOT include PyTorch.
 fastapi==0.111.0
 uvicorn[standard]==0.30.1
@@ -25,6 +25,3 @@ aiofiles==23.2.1
 
 # LLM copilot
 groq==0.9.0
-
-# PDF reports
-reportlab==4.2.2

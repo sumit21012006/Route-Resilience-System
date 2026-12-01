@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "[*] Starting Route Resilience Hackathon Demo..." -ForegroundColor Cyan
 
-$baseDir = Get-Location
+$baseDir = $PSScriptRoot
 
 # Start Backend
 Write-Host "[*] Starting FastAPI Backend..." -ForegroundColor Yellow

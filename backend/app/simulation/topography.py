@@ -3,14 +3,14 @@ from functools import lru_cache
 from math import isfinite
 from pathlib import Path
 
-from app.provenance import data_path
+from app.provenance import data_path, selected_dem_relative_path
 
 
 class DEMUnavailable(RuntimeError):
     pass
 
 
-DEM_PATH = data_path("rasters", "dem.tif")
+DEM_PATH = data_path(*selected_dem_relative_path().split("/"))
 
 
 @lru_cache(maxsize=2)

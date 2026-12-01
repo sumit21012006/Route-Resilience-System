@@ -37,6 +37,8 @@ export default function SimulatePage() {
   const [trafficYear, setTrafficYear] = useState(new Date().getFullYear());
   const [trafficLicense, setTrafficLicense] = useState("");
   const [graphGeojson, setGraphGeojson] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [graphError, setGraphError] = useState<string | null>(null);
+  const [graphAttempt, setGraphAttempt] = useState(0);
   const [facilities, setFacilities] = useState<Awaited<ReturnType<typeof getHospitalAccessibility>>["hospitals"] | null>(null);
   const [facilityName, setFacilityName] = useState("");
   const [srcNode, setSrcNode] = useState("");
@@ -48,8 +50,22 @@ export default function SimulatePage() {
   const [numCamps, setNumCamps] = useState(3);
 
   useEffect(() => {
-    getGraphGeoJSON().then(setGraphGeojson).catch(e => setError(e.message));
-  }, []);
+    let active = true;
+    const controller = new AbortController();
+    setGraphError(null);
+    const timeout = setTimeout(() => {
+      if (active) {
+        setGraphError("The road graph is taking too long to load. Check that the backend is running on port 8000, then retry.");
+        controller.abort();
+      }
+    }, 30000);
+    getGraphGeoJSON(controller.signal).then(graph => {
+      if (active) { setGraphGeojson(graph); setGraphError(null); }
+    }).catch(e => {
+      if (active && !controller.signal.aborted) setGraphError(`Cannot load the road network: ${e.message}. Start the backend using backend/.venv/Scripts/python.exe.`);
+    }).finally(() => clearTimeout(timeout));
+    return () => { active = false; controller.abort(); clearTimeout(timeout); };
+  }, [graphAttempt]);
 
   useEffect(() => {
     if (tab !== "traffic") return;
@@ -587,6 +603,8 @@ export default function SimulatePage() {
               cascade={cascade}
               route={route}
               graphGeojson={graphGeojson}
+              graphError={graphError}
+              onRetryGraph={() => setGraphAttempt(value => value + 1)}
               srcNode={srcNode}
               tgtNode={tgtNode}
               selectedNodes={selectedNodes}
@@ -607,7 +625,7 @@ export default function SimulatePage() {
 
 const RoadMap = dynamic(() => import("@/components/RoadMap"), { ssr: false });
 
-function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode, tgtNode, selectedNodes, onMapClick, scenarios, ablateCompare, flood, relief, trafficImpact, isSyncing }: any) {
+function SimulateResults({ tab, ablation, cascade, route, graphGeojson, graphError, onRetryGraph, srcNode, tgtNode, selectedNodes, onMapClick, scenarios, ablateCompare, flood, relief, trafficImpact, isSyncing }: any) {
   const [activeRoute, setActiveRoute] = useState<string>("optimal");
 
   return (
@@ -631,6 +649,11 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
             cascadeSteps={tab === "ablate" ? cascade?.cascade_steps : undefined}
             activeRoute={activeRoute}
           />
+        ) : graphError ? (
+          <div role="alert" className="h-full flex flex-col items-center justify-center gap-4 p-8 text-center">
+            <p className="text-sm text-[#F28B88]">{graphError}</p>
+            <button type="button" onClick={onRetryGraph} className="rounded-full bg-[#D99B26] text-[#0F1110] px-5 py-2 text-sm font-semibold">Retry loading map</button>
+          </div>
         ) : (
           <div className="w-full h-full p-6 flex flex-col justify-between animate-pulse bg-[#0F1110]">
             <div className="h-4 w-36 bg-[#1E2320] rounded-full" />
@@ -638,11 +661,11 @@ function SimulateResults({ tab, ablation, cascade, route, graphGeojson, srcNode,
             <div className="h-4 w-44 bg-[#1E2320] rounded-full" />
           </div>
         )}
-        <div className="surface-glass absolute bottom-3 left-3 z-[1000] px-4 py-1.5 rounded-full text-xs text-[#F3EFE6] pointer-events-none">
+        {graphGeojson && <div className="surface-glass absolute bottom-3 left-3 z-[1000] px-4 py-1.5 rounded-full text-xs text-[#F3EFE6] pointer-events-none">
           {tab === "route"
             ? "Click map to set Start / Destination."
             : tab === "flood" ? "Blue markers indicate exposed junctions." : "Click a junction to add a closure."}
-        </div>
+        </div>}
       </div>
 
       {tab === "ablate" && ablation && <AblationResults result={ablation} />}

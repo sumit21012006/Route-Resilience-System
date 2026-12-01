@@ -128,20 +128,6 @@ def test_invalid_od_upload_does_not_replace_existing_data(tmp_path):
     assert target.read_text(encoding="utf-8") == "existing"
 
 
-def test_detect_changes_uses_road_predictions(monkeypatch):
-    pytest.importorskip("torch")
-    from app.ml import change_detection
-
-    monkeypatch.setattr(change_detection, "run_inference", lambda image: (image[:, :, 0] > 0, None))
-    before = np.array([[[1, 1, 1], [0, 0, 0]]], dtype="uint8")
-    after = before[:, ::-1, :].copy()
-    result = change_detection.detect_road_damage(before, after)
-    assert result["lost_road_pixels"] == result["gained_road_pixels"] == 1
-    assert result["lost_fraction"] == 1.0
-    with pytest.raises(ValueError, match="co-registered"):
-        change_detection.detect_road_damage(before, after[:, :1])
-
-
 def test_pair_metric_distinguishes_a_gap_from_an_intact_road():
     pytest.importorskip("torch")
     from scripts.evaluate_road_pilot import connectivity_check

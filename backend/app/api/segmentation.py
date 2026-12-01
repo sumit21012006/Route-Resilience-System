@@ -13,7 +13,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException
 from fastapi.responses import JSONResponse
 from PIL import Image
 
-from app.ml.inference import run_inference, fuse_predictions
+from app.ml.inference import run_inference
 from app.ml.imagery import decode_rgb
 from app.ml.explain import generate_gradcam
 from app.ml.model import ModelUnavailable
@@ -91,24 +91,3 @@ async def explain_tile(file: UploadFile = File(...), target_class: Optional[int]
         "method": "grad-cam",
         "target_class": target_class,
     })
-
-
-@router.post("/change-detect")
-async def change_detect(
-    pre_image: UploadFile = File(..., description="Pre-disaster satellite tile (RGB PNG/JPG)"),
-    post_image: UploadFile = File(..., description="Post-disaster satellite tile (RGB PNG/JPG, same AOI)"),
-):
-    """Compare predicted road presence on two aligned images of the same scene."""
-    from app.ml.change_detection import detect_road_damage
-
-    try:
-        before = decode_rgb(await pre_image.read(), pre_image.filename or "")
-        after = decode_rgb(await post_image.read(), post_image.filename or "")
-        result = detect_road_damage(before, after)
-    except ModelUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except (ValueError, OSError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    result["lost_mask_b64"] = _encode_mask(result.pop("lost_mask"))
-    result["interpretation"] = "Changes in predicted road pixels require human review for alignment, shadows and actual damage."
-    return result

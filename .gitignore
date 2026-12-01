@@ -27,6 +27,7 @@ notebooks/.ipynb_checkpoints/
 
 # Node
 node_modules/
+*.tsbuildinfo
 frontend/.next/
 frontend/.next*/
 frontend/.next.stale/
@@ -54,6 +55,20 @@ backend/data/*
 !backend/data/README.md
 !backend/data/census/
 backend/data/census/*
+!backend/data/cache/
+backend/data/cache/*
+!backend/data/cache/facilities_12.9200_77.5700_12.9900_77.6400_clinic_health_post_hospital.json
+!backend/data/cache/facilities_12.9200_77.5700_12.9900_77.6400_fire_station_police.json
+!backend/data/cache/facilities_18.4850_73.8150_18.5450_73.8850_fire_station_police.json
+!backend/data/experiments/
+backend/data/experiments/*
+!backend/data/experiments/road_ablation/
+backend/data/experiments/road_ablation/*
+!backend/data/experiments/road_ablation/summary.csv
+!backend/data/experiments/native_baseline_seed42/
+backend/data/experiments/native_baseline_seed42/*
+!backend/data/experiments/native_baseline_seed42/metrics.json
+!backend/data/experiments/native_baseline_seed42/run.json
 !backend/data/infrastructure/
 backend/data/infrastructure/*
 /data/
@@ -65,6 +80,10 @@ backend/cache/*
 !docs/figures/*.png
 docs/*.pdf
 *.tif
+!backend/data/rasters/
+backend/data/rasters/*
+!backend/data/rasters/dem.tif
+!backend/data/rasters/dem_pune.tif
 Pune map.jpg
 scratch.py
 test_request.py
@@ -72,6 +91,13 @@ test_request.py
 # A bare `*.json` previously lived here. It silently excluded every new JSON
 # config (package.json, tsconfig.json, any fixture), so it is scoped instead.
 backend/data/**/*.json
+
+# Small runtime caches and measured experiment metadata retained in Git.
+!backend/data/cache/facilities_12.9200_77.5700_12.9900_77.6400_clinic_health_post_hospital.json
+!backend/data/cache/facilities_12.9200_77.5700_12.9900_77.6400_fire_station_police.json
+!backend/data/cache/facilities_18.4850_73.8150_18.5450_73.8850_fire_station_police.json
+!backend/data/experiments/native_baseline_seed42/metrics.json
+!backend/data/experiments/native_baseline_seed42/run.json
 
 # Small, reproducible classroom OD fixtures. Their metadata and API provenance
 # label them synthetic; measured or private census inputs remain ignored.

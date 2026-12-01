@@ -2,7 +2,7 @@
 % Storyline: useful network analysis requires both image-scale consistency and
 % explicit graph provenance. Evidence: completed chip experiments, deployment
 % scale diagnostic, and separately labelled ongoing native-resolution training.
-% Layout verified as 12 IEEE conference pages with pdfTeX draft mode (no PDF created).
+% Mathematical algorithms document implemented operations; results are unchanged.
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage{cite}
@@ -303,6 +303,303 @@ S_{j+1}=\{v:C_B^{(j)}(v)\ge\alpha\max_u C_B^{(j)}(u)\},
 provided the maximum centrality is positive. The default user-facing threshold is 0.7 and the default iteration limit is three. Counts are obtained from the perturbed graph without a forced decay schedule.
 
 The mechanism expresses a structural stress hypothesis. It does not solve traffic assignment or compare demand against measured junction capacities. Newly stressed counts can increase or decrease as shortest paths change. The interpretation is therefore a scenario about concentration of connectivity, not a prediction of the order in which real Bengaluru intersections will overload.
+
+\subsection{Mathematical Specification and Algorithmic Implementation}
+The following specification connects the learned predictor to the graph operations used by the application. Assignment arrows denote executable updates, $\mathbf{1}[\cdot]$ denotes an indicator, and $\operatorname{clip}_{[0,1]}$ bounds a value to the unit interval. Undefined statistics are returned as unavailable rather than assigned a favourable score. The equations describe implemented methods; the experiments below establish performance only for the configurations actually evaluated.
+
+\subsubsection{Scene partitions, labels, and normalization}
+Let $\mathcal{S}_c$ contain parent scenes from city $c$ and let $g(s)$ assign a parent to training, validation, or testing. For every crop $q$ of parent $s$, the partition rule is
+\begin{equation}
+ g(q)=g(s),\qquad
+ \mathcal{S}_{\rm tr}\cap\mathcal{S}_{\rm va}
+ =\mathcal{S}_{\rm tr}\cap\mathcal{S}_{\rm te}
+ =\mathcal{S}_{\rm va}\cap\mathcal{S}_{\rm te}=\varnothing .
+\end{equation}
+The deterministic manifest records this assignment before training. City-stratified allocation approximates proportions $(0.70,0.15,0.15)$ within each city, subject to whole-parent rounding. City holdout instead assigns Vegas, Shanghai, and Paris to the three respective partitions. Native overlapping crops inherit the parent assignment, so overlap cannot cross a partition boundary.
+
+For road centerline set $\mathcal{L}$ and the configured buffer radius $r$, supervision represents a corridor:
+\begin{equation}
+ Y(x)=\mathbf{1}\!\left[\operatorname{dist}(x,\mathcal{L})\le r\right].
+\end{equation}
+The buffer is a target convention, not a measurement of pavement width. Image and label share every geometric transformation $T$:
+\begin{equation}
+ (X',Y')=(A(T(X)),T(Y)),\qquad
+ X_{ijc}=\frac{I_{ijc}/255-\mu_c}{s_c}.
+\end{equation}
+Here $A$ changes image appearance only,
+$\boldsymbol{\mu}=(0.485,0.456,0.406)$ and
+$\boldsymbol{s}=(0.229,0.224,0.225)$ are ImageNet channel statistics, and channels remain in RGB order. Label interpolation uses nearest neighbours. Foreground-biased sampling chooses a positive pixel as a crop anchor with probability $0.8$ when positives exist; boundary clipping determines its final location within the patch.
+
+\subsubsection{Encoder--decoder computations}
+A residual encoder block computes $h_{\ell+1}=h_\ell+\mathcal{F}_{\ell}(h_\ell)$ when dimensions match, or uses a projection on the skip branch otherwise \cite{resnet}. A U-Net decoder stage combines an upsampled coarse representation $d_{\ell+1}$ with the corresponding encoder feature $h_\ell$:
+\begin{equation}
+ d_\ell=\mathcal{C}_\ell\!\left(
+ [\,\operatorname{Up}(d_{\ell+1}),h_\ell\,]\right),\quad
+ z=\mathcal{C}_{\rm out}(d_0).
+\end{equation}
+Brackets denote channel concatenation and $\mathcal{C}$ denotes learned convolutional processing \cite{unet}. This is a compact description of the library encoder and decoder rather than an additional custom network.
+
+In SegFormer, query features $Q$ interact with spatially reduced keys $K_r$ and values $V_r$ through
+\begin{equation}
+ \operatorname{Attn}(Q,K_r,V_r)
+ =\operatorname{softmax}\!\left(\frac{QK_r^\top}{\sqrt{d_k}}\right)V_r .
+\end{equation}
+Here $d_k$ is the key dimension. The decoder projects four hierarchical features $F_\ell$, aligns their resolutions, concatenates them, and predicts a binary logit:
+\begin{equation}
+ z=\operatorname{Up}_{H,W}\!
+ \left(\mathcal{C}_{\rm out}\mathcal{C}_{\rm fuse}
+ [\,\operatorname{Up}(\mathcal{P}_\ell F_\ell)\,]_{\ell=1}^{4}\right).
+\end{equation}
+The projections $\mathcal{P}_\ell$ and fusion operators are learned; $\operatorname{Up}_{H,W}$ uses bilinear interpolation \cite{segformer}. The pretrained encoder and the task-specific decoder therefore play different roles in transfer learning.
+
+\subsubsection{Optimization and validation-selection algorithm}
+For batch loss $\mathcal{L}_t$, gradient $g_t=\nabla_\theta\mathcal{L}_t$, moment factors $\beta_1,\beta_2$, and optimizer stabilizer $\epsilon_a$, AdamW applies
+\begin{align}
+ m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,\\
+ v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^{\,2},\\
+ \widehat m_t&=m_t/(1-\beta_1^t),\quad
+ \widehat v_t=v_t/(1-\beta_2^t),\\
+ \theta_{t+1}&=(1-\eta_t\lambda)\theta_t
+ -\eta_t\frac{\widehat m_t}{\sqrt{\widehat v_t}+\epsilon_a}.
+\end{align}
+Squares and division act elementwise. The implementation uses the optimizer's default moment factors, weight decay $\lambda=10^{-4}$, and the BCE--Dice objective specified above \cite{adamw}. For epoch $e$ and maximum epoch count $E$, cosine annealing follows
+\begin{equation}
+ \eta_e=\eta_{\min}+
+ \tfrac12(\eta_0-\eta_{\min})[1+\cos(\pi e/E)],
+ \qquad \eta_{\min}=0 .
+\end{equation}
+Let $\mathcal{T}$ be the validation threshold grid, $J_{\rm micro}$ the pooled road-present IoU, and $J_{\rm mean}$ the mean road-present IoU. Mathematical pseudocode for selection is
+\begin{align}
+ &\text{for } e=1,\ldots,E:\quad
+ \theta_e\leftarrow\operatorname{TrainEpoch}(\theta_{e-1});\nonumber\\
+ &P_{\rm va}\leftarrow\operatorname{TiledPredict}(\theta_e,X_{\rm va});\nonumber\\
+ &\tau_e\leftarrow\arg\max_{\tau\in\mathcal{T}}
+ J_{\rm micro}(P_{\rm va},Y_{\rm va};\tau);\\
+ &j_e\leftarrow J_{\rm mean}(P_{\rm va},Y_{\rm va};\tau_e);\nonumber\\
+ &j_e>j^\star\Rightarrow
+ (\theta^\star,\tau^\star,j^\star,b)\leftarrow
+ (\theta_e,\tau_e,j_e,0);\nonumber\\
+ &j_e\le j^\star\Rightarrow b\leftarrow b+1,\qquad
+ b\ge15\Rightarrow\operatorname{stop}.\nonumber
+\end{align}
+The two branches compare against the best score before the update. The saved checkpoint includes weights, architecture metadata, patch size, and threshold. Loading weights for fine-tuning starts a fresh optimizer and schedule; exact continuation requires optimizer and scheduler states as well. Test evaluation uses the selected $(\theta^\star,\tau^\star)$ without another threshold search.
+
+\subsubsection{Tiled prediction as accumulation pseudocode}
+For tile side $P$, overlap $o$, and halo $h=P/2$, the implementation chooses
+\begin{align}
+ s&=\max(1,\operatorname{round}(P(1-o))),\\
+ H'&=P+s\left\lceil\frac{\max(0,H+2h-P)}{s}\right\rceil ,
+\end{align}
+with the analogous definition for $W'$. Reflection maps out-of-range coordinate $a$ into a dimension of length $L>1$ using
+\begin{equation}
+ r=a\bmod 2(L-1),\quad
+ \rho_L(a)=\min(r,2(L-1)-r).
+\end{equation}
+For $L=1$, $\rho_L(a)=0$. The Gaussian importance window is
+\begin{equation}
+ w(u,v)=\exp\!\left(
+ -\frac{(u-c)^2+(v-c)^2}{2(P/4)^2}\right),\quad c=(P-1)/2.
+\end{equation}
+With accumulation arrays $A,B$ initialized to zero, the algorithm is
+\begin{align}
+ &(a,b)\in\{0,s,\ldots,H'-P\}\times
+                 \{0,s,\ldots,W'-P\}:\nonumber\\
+ &X_{ab}[u,v]\leftarrow
+ X[\rho_H(a-h+u),\rho_W(b-h+v)];\nonumber\\
+ &p_{ab}\leftarrow\sigma(f_{\theta^\star}(X_{ab}));\\
+ &A_{ab}\leftarrow A_{ab}+w\odot p_{ab},\quad
+ B_{ab}\leftarrow B_{ab}+w;\nonumber\\
+ &\bar p\leftarrow(A/B)[h:h+H,h:h+W],\quad
+ M\leftarrow\mathbf{1}[\bar p>\tau^\star].\nonumber
+\end{align}
+Subscripts on $A,B$ denote the tile-sized accumulation region and $\odot$ is elementwise multiplication. Tiles are evaluated in bounded GPU batches; accumulators remain on the CPU. Memory therefore includes $O(H'W')$ reconstruction storage and activations for only the configured batch.
+
+For invertible test transforms $\mathcal{G}$, probability averaging uses
+\begin{equation}
+ p_{\rm TTA}(X)=|\mathcal{G}|^{-1}
+ \sum_{T\in\mathcal{G}}T^{-1}\sigma(f_\theta(TX)).
+\end{equation}
+The website option uses identity and two flips. The evaluation option also includes $90^\circ$, $180^\circ$, and $270^\circ$ rotations. Probabilities are inverse-transformed before averaging.
+
+\subsubsection{Tiled Grad-CAM}
+For a tile, define the selected road set
+$\Omega=\{x:\sigma(z_x)\ge\tau^\star\}$ and explanation target
+\begin{equation}
+ S=\frac{1}{|\Omega|}\sum_{x\in\Omega}\sigma(z_x).
+\end{equation}
+An empty $\Omega$ produces a zero heatmap. For activation channel $A^k$ at the selected convolutional layer and its spatial size $U\times V$, the channel importance and heatmap are
+\begin{align}
+ \alpha_k&=\frac{1}{UV}\sum_{i,j}
+                 \frac{\partial S}{\partial A^k_{ij}},\\
+ C&=\operatorname{Normalize}
+ \left(\operatorname{Up}\operatorname{ReLU}
+       \left(\sum_k\alpha_k A^k\right)\right).
+\end{align}
+The implementation selects the last convolution by default, computes gradients one tile at a time, and fuses the maps using the same reflected windows and Gaussian weights as road inference. The displayed RGB overlay is $0.55I+0.45\operatorname{ColorMap}(C)$. This explains sensitivity of the selected output to an internal representation; it is distinct from the pixel probability field.
+
+\subsubsection{Skeleton tracing and MST bridge selection}
+For skeleton $S=\operatorname{Skeletonize}(M)$, let $\mathcal{N}_8(x)$ be its eight-neighbourhood. Candidate vertices and traced edge lengths satisfy
+\begin{align}
+ d_S(x)&=\sum_{y\in\mathcal{N}_8(x)}S(y),\quad
+ V_I=\{x:S(x)=1,\ d_S(x)\ne2\},\\
+ \ell(e)&=\kappa\sum_{j=1}^{m-1}\|x_{j+1}-x_j\|_2 .
+\end{align}
+Here $(x_1,\ldots,x_m)$ is a traced chain and $\kappa$ converts pixels to length only when a scale is supplied. Chains are followed through degree-two pixels and duplicate endpoint pairs are suppressed. The graph builder falls back to all skeleton pixels when no candidate vertex exists; the scene-evaluation graph separately keeps an eight-neighbour pixel representation, including cycles.
+
+For component pair $(C_i,C_j)$, candidate node coordinates $x_u,x_v$ give distance $d_{uv}=\|x_v-x_u\|_2$ and unit bridge direction $b_{uv}$. A valid dominant direction at $u$ is the normalized mean of its unit incident directions, denoted $a_u$. For available directions $\mathcal{A}_{uv}\subseteq\{a_u,a_v\}$, bridge cost is
+\begin{align}
+ q_{uv}&=\frac{1}{|\mathcal{A}_{uv}|}
+ \sum_{a\in\mathcal{A}_{uv}}(1-|a^\top b_{uv}|),\\
+ c_{uv}&=d_{uv}(1+0.3q_{uv}).
+\end{align}
+When neither direction exists, $q_{uv}=0.5$; a zero-length bridge receives penalty one. Search considers at most 200 nodes per component, keeps five lowest-cost candidates per pair, and rejects distances exceeding eight pixels in image coordinates or $0.005$ degrees in geographic coordinates. The latter is an angular cutoff rather than a constant metric distance.
+
+The component graph stores the cheapest candidate for each pair. Its Kruskal-style selection can be written
+\begin{align}
+ F&\leftarrow\varnothing,\quad U\leftarrow\operatorname{DisjointSets}(C_1,\ldots,C_m);
+ \nonumber\\
+ &\text{for }(i,j,u,v)\text{ in ascending }c_{uv}:\nonumber\\
+ &\operatorname{Find}_U(i)\ne\operatorname{Find}_U(j)\Rightarrow
+ \begin{cases}
+ F\leftarrow F\cup\{(u,v)\},\\
+ U\leftarrow\operatorname{Union}_U(i,j);
+ \end{cases}\\
+ G_{\rm healed}&\leftarrow(V_I,E_I\cup F).\nonumber
+\end{align}
+If candidate links cannot join every component, this operation produces a minimum spanning forest. Every added edge is marked as inferred; a geometric minimum does not establish road passability.
+
+\subsubsection{Shortest paths, centrality, and disruption}
+For nonnegative edge cost $w$, Dijkstra initializes $D(s)=0$, $D(v)=\infty$ for $v\ne s$, and repeatedly settles the unsettled vertex with smallest tentative distance:
+\begin{align}
+ u&\leftarrow\arg\min_{v\ {\rm unsettled}}D(v),\\
+ D(v)&\leftarrow\min\{D(v),D(u)+w(u,v)\},
+ \qquad v\in\mathcal{N}(u).
+\end{align}
+A predecessor update records the selected route when the relaxation improves $D(v)$. A binary heap gives $O((|V|+|E|)\log|V|)$ time per source. Travel cost uses $t_e=\ell_e/v_e$ when a modeled speed supplies the edge time. Parallel-edge statistics select the edge with least requested cost. Alternative routes repeatedly multiply costs on the preceding route by four and rerun Dijkstra, while reporting distance and time on the unpenalized graph. This heuristic does not guarantee edge-disjoint alternatives.
+
+The weighted Brandes dependency recurrence underlying betweenness is
+\begin{equation}
+ \delta_s(v)=\sum_{w:\,v\in{\rm Pred}_s(w)}
+ \frac{\sigma_{sv}}{\sigma_{sw}}(1+\delta_s(w)).
+\end{equation}
+Dependencies accumulate in reverse shortest-path order. Exact computation is used on small graphs; sampled source pivots reduce work on larger graphs. The implementation evaluates the largest component, assigns zero outside it, and divides by the maximum score for display. Cache validity depends on topology, routing weights, AOI, and sampling configuration. An articulation point is a vertex $v$ for which the component count increases after its removal:
+\begin{equation}
+ k(G-\{v\})>k(G).
+\end{equation}
+Thus articulation and betweenness describe related but different structural properties.
+
+A closure set $C$ induces $G_C=G[V\setminus C]$. Cascade iterations apply the centrality threshold given above to the current graph, update $C$ by set union, and stop when no new junction qualifies or the iteration limit is reached. Centrality is recomputed after each step; the removed count is not prescribed.
+
+\subsubsection{Resilience with explicit unreachable-pair accounting}
+Let $\mathcal{Q}$ be all baseline-reachable positive-distance pairs from a deterministic sample of at most 60 origins. The source sample uses seed 999. For baseline time $t^0_{st}$, perturbed time $t^C_{st}$, and unreachable penalty $p=3600$ s, define
+\begin{align}
+ \widetilde t^C_{st}&=
+ \begin{cases}
+ t^C_{st},&(s,t)\text{ reachable in }G_C,\\
+ p,&\text{otherwise},
+ \end{cases}\\
+ R_p&=\frac{\sum_{(s,t)\in\mathcal{Q}}t^0_{st}}
+                {\sum_{(s,t)\in\mathcal{Q}}\widetilde t^C_{st}}.
+\end{align}
+Pairs with a deleted origin or destination remain in $\mathcal{Q}$. Dropping them would make disconnection appear beneficial. Two companion measures avoid the arbitrary penalty:
+\begin{align}
+ U&=\frac{|\{(s,t)\in\mathcal{Q}:t^C_{st}=\infty\}|}{|\mathcal{Q}|},\\
+ I_{\rm path}&=\frac{\sum_{\mathcal{Q}_{\rm both}}t^C_{st}}
+                         {\sum_{\mathcal{Q}_{\rm both}}t^0_{st}},
+\end{align}
+where $\mathcal{Q}_{\rm both}$ contains pairs reachable in both graphs. Path inflation is a ratio of matched means, not a mean of individual ratios. Its value is unavailable if no usable matched pair remains. $R_p$ depends on the chosen penalty and is unsuitable for a direct comparison of different city networks.
+
+\subsubsection{Fragility and component-based robustness}
+Let $v_1,\ldots,v_n$ be the baseline betweenness ranking and
+$G_j=G-\{v_1,\ldots,v_{m_j}\}$ at removal fraction $f_j=m_j/n$.
+The fragility module uses the surviving-node normalization
+\begin{equation}
+ L_j=\frac{|V_{\rm LCC}(G_j)|}{|V(G_j)|},\qquad
+ A_L=\sum_j\frac{L_j+L_{j+1}}{2}(f_{j+1}-f_j).
+\end{equation}
+It assigns $L_j=0$ to an empty graph. $A_L$ is a trapezoidal area over the sampled fractions; integer step rounding can leave the last fraction below one. The reported threshold is the first sampled fraction with $L_j<0.1$, or one when no crossing occurs. Because the denominator counts surviving vertices, a small connected remnant can still have $L_j=1$. The curve therefore measures fragmentation among survivors rather than the proportion of the baseline population retained.
+
+For fewer than 500 baseline vertices, the baseline efficiency calculation is
+\begin{equation}
+ E_{\rm hop}(G)=\frac{1}{n(n-1)}\sum_{u\ne v}
+ \frac{1}{d_{\rm hop}(u,v)},\qquad 1/\infty=0 .
+\end{equation}
+Perturbed curve points and larger baselines substitute $L_j$ as a computational proxy. This field must consequently be interpreted as a component proxy at those points, not as measured weighted global efficiency. The image workflow's healing ratio is instead
+$|V_{\rm LCC}(G_{\rm healed})|/|V_{\rm LCC}(G_{\rm raw})|$
+when the denominator is positive.
+
+\subsubsection{Terrain exposure, demand assignment, and shelter allocation}
+Terrain sampling transforms graph coordinates into the DEM coordinate reference system, checks raster bounds and nodata, and applies the raster's scale and offset:
+\begin{equation}
+ z(v)=s_{\rm DEM}D(r_v,c_v)+b_{\rm DEM}.
+\end{equation}
+Valid negative elevations are retained. The water surface and exposed-node set follow the flood equations above; an edge is affected if either endpoint is exposed. The local modeled depth is $\max(0,H-z(v))$. City selection resolves a matching raster before sampling; it does not change the horizontal-surface assumption.
+
+For available OD demand $q_{st}$, origins and destinations snap to nearby graph vertices inside the represented extent. Baseline and closure Dijkstra searches give the trip-weighted delay
+\begin{equation}
+ L_{\rm hours}=\frac{1}{3600}
+ \sum_{(s,t)\in\mathcal{Q}_{\rm both}}
+ q_{st}\max(0,t^C_{st}-t^0_{st}).
+\end{equation}
+Severed demand is $\sum_{t^0_{st}<\infty,\ t^C_{st}=\infty}q_{st}$ and is reported separately from finite delay. Out-of-area and baseline-unreachable demand are counted separately as well. An explicitly enabled synthetic demand matrix supports a demonstration with synthetic provenance; the equation supplies no congestion feedback or inferred survey observations.
+
+Candidate meeting points use coordinate-based $K$-means within the surviving largest component:
+\begin{equation}
+ \min_{\mu_1,\ldots,\mu_K}\sum_{v\in V_{\rm LCC}}
+ \min_j\|x_v-\mu_j\|_2^2 .
+\end{equation}
+Each centroid snaps to a graph vertex. Coordinate clustering proposes locations; it does not optimize network travel times or verify shelter capacity. When origin demands $n_o$ and shelter capacities $b_s$ are supplied, a separate maximum-flow/minimum-cost assignment uses integer allocations $f_{os}\ge0$:
+\begin{align}
+ F^\star&=\max_f\sum_{o,s}f_{os},\\
+ \min_f\ &\sum_{o,s}\lceil t_{os}\rceil f_{os}
+       \quad\text{subject to }\sum_{o,s}f_{os}=F^\star,\\
+ &\sum_s f_{os}\le n_o,\quad
+ \sum_o f_{os}\le b_s,\quad
+ f_{os}=0\ \text{if }t_{os}>T_{\max}.
+\end{align}
+The implementation constructs a source--origin--shelter--sink flow graph and permits an origin--shelter edge only when Dijkstra finds a path within the time horizon $T_{\max}$. Road-edge evacuation capacities are not included.
+
+\subsubsection{Conditional degradation model}
+The road-condition module requires supplied initial health $h_{e,0}$, annual degradation $d_e$, and maintenance budget $B_e$. Its Monte Carlo transition is
+\begin{align}
+ m_e&=\min\{0.06,\ 0.008\log(1+B_e/2{,}000{,}000)\},\\
+ h_{e,t+1}&=\operatorname{clip}_{[0,1]}
+ (h_{e,t}-d_e u_{e,t}+m_e+\xi_{e,t}),\\
+ u_{e,t}&\sim\mathcal{U}(0.8,1.2),\quad
+ \xi_{e,t}\sim\mathcal{N}(0,0.015^2).
+\end{align}
+The stated budget scenarios multiply $B_e$ by $1.3$, $1.0$, or $0.7$. Across runs, the module reports mean health, empirical 10th and 90th percentiles, and the fraction of segments below health $0.3$ in each year. These coefficients define an assumed scenario model, not a fitted deterioration law. Missing condition records prevent a forecast; the segmentation experiments do not validate this module.
+
+\subsubsection{Topology and background-error evaluation}
+For reference-empty image set $\mathcal{E}$ and predicted foreground count $F_i$, the implementation reports
+\begin{align}
+ {\rm FPR}_{\rm empty}&=|\mathcal{E}|^{-1}
+                 \sum_{i\in\mathcal{E}}\mathbf{1}[F_i>0],\\
+ \overline F_{\rm empty}&=|\mathcal{E}|^{-1}\sum_{i\in\mathcal{E}}F_i .
+\end{align}
+These statistics are undefined when no empty references exist. For binary prediction $M$ and reference $Y$, topology precision and sensitivity are
+\begin{align}
+ T_p&=\frac{|\operatorname{Skeleton}(M)\cap Y|}
+              {|\operatorname{Skeleton}(M)|},\quad
+ T_r=\frac{|\operatorname{Skeleton}(Y)\cap M|}
+              {|\operatorname{Skeleton}(Y)|},\\
+ {\rm clDice}&=\frac{2T_pT_r}{T_p+T_r}.
+\end{align}
+The implementation returns one for two empty masks and zero when exactly one is empty \cite{cldice}.
+
+The scene harness also implements a symmetric sampled shortest-path similarity, distinguished from reference APLS. For a reference path of pixel length $d$ and a matched predicted length $\widehat d$,
+\begin{equation}
+ e=\min(1,|\widehat d-d|/d),\quad
+ S_{\rightarrow}=1-\frac{1}{N_{\rightarrow}}\sum e .
+\end{equation}
+Missing endpoint matches or disconnected predicted paths receive $e=1$. Matching uses nearest skeleton vertices within three pixels, reference paths must span at least 32 pixels, and at most 100 valid reference paths are sampled per direction with seed 42. Swapping reference and prediction gives $S_{\leftarrow}$; their harmonic mean is the symmetric score. Both path counts are reported. Empty sampling support produces an unavailable score; support in only one direction produces zero. This approximation omits APLS control-point insertion and geographic edge geometry.
+
+When water labels $W$ become available, the harness can additionally measure
+\begin{equation}
+ {\rm FPR}_{W}=\frac{\sum_xW(x)\mathbf{1}[\bar p(x)>\tau^\star]}
+                    {\sum_xW(x)} .
+\end{equation}
+It also records mean road probability on those pixels. Without water labels, both quantities remain unavailable. Consequently, a visually detected river error is qualitative evidence until an annotated water region supports this calculation.
 
 \section{Experimental Setup}
 \subsection{Study Design and Reproducibility}

@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import graph, simulation, accessibility, copilot, reports, bhuvan
+from app.api import graph, simulation, accessibility, copilot, bhuvan
 from app.graph_pipeline.graph_build import GraphStore
 
 # The segmentation / Grad-CAM routers pull in torch, torchvision and PIL. They are
@@ -92,7 +92,6 @@ app.include_router(graph.router,        prefix="/graph",       tags=["Graph"])
 app.include_router(simulation.router,   prefix="/simulate",    tags=["Simulation"])
 app.include_router(accessibility.router,prefix="/accessibility",tags=["Accessibility"])
 app.include_router(copilot.router,      prefix="/copilot",     tags=["Copilot"])
-app.include_router(reports.router,      prefix="/reports",     tags=["Reports"])
 app.include_router(bhuvan.router,       prefix="/bhuvan",      tags=["Bhuvan/ISRO"])
 
 
